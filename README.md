@@ -1,90 +1,108 @@
-# Orphix Client — Minecraft Launcher (Java Edition)
+# ORPHIX Client — Minecraft Launcher
 
-A full-featured Minecraft launcher built with **Java 17 + JavaFX**.
+ORPHIX is a Minecraft: Java Edition launcher for Windows with its own client mod.
+It sets up Fabric, the ORPHIX Client mod and performance mods for you, so a new profile
+is ready to play in one click.
 
-## Requirements
+> ORPHIX is not an official Minecraft product and is not approved by or associated with
+> Mojang or Microsoft.
 
-| Tool | Version |
-|------|---------|
-| JDK  | 17+     |
-| Maven | 3.8+   |
+## Download (Windows)
 
-Download JDK 17: https://adoptium.net
+Get the newest version from the **[Releases page](https://github.com/PapiaGamerz/OrphixClient/releases/latest)**:
 
-## Build & Run
+| File | What it is |
+|---|---|
+| **`ORPHIX-Client-Setup.exe`** (≈80 KB) | Small Setup that downloads the newest ORPHIX and installs it. Easy to share. |
+| **`ORPHIX-Launcher-Setup.exe`** (≈93 MB) | Offline Setup with everything inside. No download needed while installing. |
 
-```bash
-# Clone / extract project
-cd PapiaClient
+Open either one and follow the Setup: accept the terms, choose a folder, install.
+Java is built in, so nothing else has to be installed. ORPHIX then appears in the Start menu
+(search "ORPHIX") and under Settings → Apps, where it can be uninstalled.
 
-# Run directly (downloads deps automatically)
-mvn javafx:run
+Windows may show "Windows protected your PC" because ORPHIX is not code-signed yet:
+click **More info → Run anyway**.
 
-# OR build a fat JAR
-mvn package
-java -jar target/PapiaClient-2.0.0-shaded.jar
-```
-
-## Project Structure
-
-```
-PapiaClient/
-├── pom.xml
-└── src/main/java/com/papia/
-    ├── Main.java                    ← Entry point
-    ├── model/
-    │   ├── Profile.java             ← Profile data model
-    │   └── Settings.java            ← Launcher settings
-    ├── manager/
-    │   ├── ProfileManager.java      ← Profile CRUD + file system
-    │   ├── JavaManager.java         ← Java 17 auto-detect/download
-    │   └── LaunchManager.java       ← Download & launch Minecraft
-    ├── util/
-    │   └── HttpUtil.java            ← HTTP download helper
-    └── ui/
-        ├── SplashScreen.java        ← Loading screen
-        ├── MainWindow.java          ← Sidebar + page switcher
-        └── pages/
-            ├── BasePage.java        ← Shared helpers
-            ├── HomePage.java        ← Hero + play button + stats
-            ├── ProfilesPage.java    ← Profile cards + create/edit modal
-            ├── ModsPage.java        ← Mod manager per profile
-            ├── ConsolePage.java     ← Game log output
-            ├── SettingsPage.java    ← RAM, resolution, JVM args
-            └── AccountPage.java     ← Offline / Microsoft auth
-```
-
-## Data Location
-
-All launcher data is stored in:
-- **Windows:** `C:\Users\<you>\.papia-client\`
-- **Linux/macOS:** `~/.papia-client/`
-
-```
-~/.papia-client/
-├── profiles/
-│   ├── Survival/
-│   │   ├── profile.json
-│   │   ├── mods/          ← .jar mods go here
-│   │   └── game/          ← Minecraft game dir (saves, config, etc.)
-│   └── PvP/
-│       └── ...
-├── assets/                ← Shared Minecraft assets
-├── libraries/             ← Shared libraries
-├── versions/              ← Version JARs and JSONs
-├── runtime/               ← Auto-downloaded Java JRE
-└── settings.json
-```
+**Requirements:** Windows 10 or 11 (64-bit), about 200 MB for ORPHIX plus space for Minecraft,
+and a Minecraft: Java Edition account to play online.
 
 ## Features
 
-- ✅ Profile system (create, edit, delete, duplicate)
-- ✅ Minecraft version selector (Release + Snapshots)
-- ✅ Fabric mod loader support per profile
-- ✅ Mod manager (.jar files per profile)
-- ✅ Isolated game directory per profile
-- ✅ Auto Java 17 download (if not installed)
-- ✅ Offline mode launch
-- ✅ RAM & JVM settings
-- ✅ Console/log viewer
-- ✅ Dark theme UI (JavaFX)
+**Launcher**
+- Profiles for Vanilla, Fabric and ORPHIX (Fabric + ORPHIX Client + performance mods), each with
+  its own mods, worlds, RAM, Java and JVM settings
+- Creating a Fabric/ORPHIX profile installs Fabric API, ORPHIX Client, Sodium and Lithium
+  (ORPHIX profiles also add FerriteCore, ImmediatelyFast and EntityCulling where available)
+- The right Java for each Minecraft version is downloaded automatically (8, 17, 21 or 25)
+- Microsoft sign-in (official login page, automatic token refresh) and offline accounts
+- Skins: your Microsoft skin is shown, new skins can be uploaded to your account, 3D preview
+- Mods page: browse and install from Modrinth, enable/disable, update check, dependency and
+  conflict report
+- Servers list with live status and one-click join
+- Updates itself from GitHub Releases (download, checksum, backup and rollback)
+
+**ORPHIX Client (in game)**
+- ORPHIX loading screen and main menu
+- ORPHIX Settings (Right Shift): FPS presets, zoom, HUD, player and client options
+- Smooth zoom (C), HUD with FPS / coordinates / memory, ORPHIX badge before names,
+  your own nameplate in F5
+- ORPHIX cape for members of the [ORPHIX Discord](https://discord.gg/2SSs3aBMWQ)
+- Supported Minecraft versions: **26.4, 1.21.11 and 1.20.1**. Other versions get Fabric and the
+  performance mods without ORPHIX Client.
+
+The Discord link, ORPHIX cape and friends need the ORPHIX backend (`orphix-backend/`) to be
+running online; until it is deployed these pages say so.
+
+## Project structure
+
+```
+OrphixClient/
+├── src/main/java/com/papia/          ORPHIX Launcher (Java 17+, JavaFX)
+│   ├── Main.java                     entry point (Setup wizard, uninstall or launcher)
+│   ├── install/                      built-in Setup wizard and uninstaller
+│   ├── manager/                      profiles, launching, Java, Fabric, Modrinth, accounts, updater
+│   ├── services/                     client for the ORPHIX backend
+│   └── ui/                           main window and pages
+├── src/main/resources/orphix-mod/    ORPHIX Client jars bundled with the launcher
+├── orphix-client-mod/                ORPHIX Client Fabric mod for Minecraft 26.4
+├── orphix-client-mod-1.21/           ORPHIX Client for Minecraft 1.21.11
+├── orphix-client-mod-1.20/           ORPHIX Client for Minecraft 1.20.1
+├── orphix-backend/                   Discord link, cape and friends service (see its README)
+├── scripts/
+│   ├── package-windows.ps1           builds the app, zip and both Setup programs
+│   ├── sign-windows.ps1              Authenticode signing (when a certificate is configured)
+│   └── bootstrapper/OrphixSetup.cs   source of the Setup programs
+├── docs/CODE_SIGNING.md              how to remove "Unknown publisher"
+└── .github/workflows/release.yml     builds and publishes a release when a v* tag is pushed
+```
+
+## Where ORPHIX keeps your data
+
+`C:\Users\<you>\.orphix-client\`: profiles (with their mods and worlds), accounts, settings and
+downloaded Minecraft files. You can move game data in **Settings → Game Data Directory**.
+Updates never touch this folder. Uninstalling asks whether to delete it.
+
+## Building from source
+
+Requirements: JDK 21 (with `jpackage`), Maven 3.8+, Windows for packaging.
+
+```powershell
+mvn javafx:run                                    # run the launcher
+mvn package                                       # fat jar in target/
+powershell -File scripts\package-windows.ps1      # app, zip and Setup programs in dist/
+```
+
+ORPHIX Client mods (each folder separately, Gradle 9.9+): `gradle build`.
+26.4 needs JDK 25; 1.21.11 and 1.20.1 build with JDK 21+.
+
+## Releasing an update
+
+1. Raise the version in `pom.xml` and `LauncherConfig.VERSION` (for example 2.0.1).
+2. Commit, then push a tag: `git tag v2.0.1` and `git push origin v2.0.1`.
+3. GitHub Actions builds and publishes the release. Installed launchers offer the update at
+   startup.
+
+## Publisher
+
+Published by **PapiaGamerzYT**. The Windows files are not code-signed yet; see
+[docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
