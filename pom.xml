@@ -47,6 +47,13 @@
             <version>2.10.1</version>
         </dependency>
 
+        <!-- WebP decoding for mod icons (Modrinth serves most icons as .webp; JavaFX cannot decode it) -->
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-webp</artifactId>
+            <version>3.12.0</version>
+        </dependency>
+
         <!-- HTTP Client -->
         <dependency>
             <groupId>org.apache.httpcomponents.client5</groupId>
@@ -86,6 +93,8 @@
                         <configuration>
                             <createDependencyReducedPom>false</createDependencyReducedPom>
                             <transformers>
+                                <!-- keep ImageIO plugin registrations (WebP reader) from all jars -->
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
                                     <mainClass>com.papia.Main</mainClass>
                                 </transformer>

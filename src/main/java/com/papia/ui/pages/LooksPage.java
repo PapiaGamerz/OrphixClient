@@ -277,7 +277,7 @@ public class LooksPage extends BasePage {
                     try { member = mw.services.refreshMembership(); } catch (Exception e) { continue; }
                     if (member) {
                         Platform.runLater(() -> {
-                            mw.overlay.toast("Welcome to ORPHIX! Your ORPHIX Cape is unlocked and equipped.", false);
+                            mw.overlay.toast("You have claimed a cape! The ORPHIX Cape is unlocked and equipped.", false);
                             refreshCape();
                         });
                         return;
@@ -319,7 +319,7 @@ public class LooksPage extends BasePage {
                 boolean member = mw.services.refreshMembership();
                 Platform.runLater(() -> {
                     if (!member) mw.overlay.toast("Not a member of the ORPHIX Discord yet.", true);
-                    else mw.overlay.toast("Welcome to ORPHIX! Your ORPHIX Cape is unlocked and equipped.", false);
+                    else mw.overlay.toast("You have claimed a cape! The ORPHIX Cape is unlocked and equipped.", false);
                     refreshCape();
                 });
             }));
@@ -329,7 +329,7 @@ public class LooksPage extends BasePage {
             claim.setOnAction(e -> run(claim, () -> {
                 mw.services.claimCape(cape.id());
                 mw.services.equipCape(cape.id());
-                Platform.runLater(() -> { mw.overlay.toast("ORPHIX Cape unlocked and equipped!", false); refreshCape(); });
+                Platform.runLater(() -> { mw.overlay.toast("You have claimed a cape! The ORPHIX Cape is unlocked and equipped.", false); refreshCape(); });
             }));
             actions.getChildren().add(claim);
         } else if (owned) {

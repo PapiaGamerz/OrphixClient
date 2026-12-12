@@ -30,6 +30,8 @@ public final class SelfInstaller {
     public static final String PUBLISHER = "PapiaGamerzYT";
     /** Registry key under HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall. */
     static String regKeyName = "ORPHIXClient";
+    /** Shortcut file name (without .lnk); tests use a different one so real shortcuts are untouched. */
+    static String shortcutName = APP_NAME;
 
     private SelfInstaller() {}
 
@@ -137,6 +139,8 @@ public final class SelfInstaller {
 
         progress.accept(0.93);
         Path exe = t.resolve(EXE_NAME);
+        // reinstall / upgrade: replace old shortcuts instead of adding duplicates
+        for (Path old : allShortcuts()) Files.deleteIfExists(old);
         createShortcut(startMenuShortcut(), exe);
         if (desktopShortcut) createShortcut(desktopShortcutPath(), exe);
         progress.accept(0.97);
@@ -145,11 +149,50 @@ public final class SelfInstaller {
     }
 
     static Path startMenuShortcut() {
-        return Path.of(System.getenv("APPDATA"), "Microsoft", "Windows", "Start Menu", "Programs", APP_NAME + ".lnk");
+        Path programs = shellFolder("Programs");
+        if (programs == null)
+            programs = Path.of(System.getenv("APPDATA"), "Microsoft", "Windows", "Start Menu", "Programs");
+        return programs.resolve(shortcutName + ".lnk");
     }
 
+    /**
+     * The user's real Desktop. Windows can move it (OneDrive "Desktop backup", company
+     * redirection), so it is asked from Windows instead of assuming %USERPROFILE%\Desktop.
+     */
     static Path desktopShortcutPath() {
-        return Path.of(System.getProperty("user.home"), "Desktop", APP_NAME + ".lnk");
+        Path desktop = shellFolder("Desktop");
+        if (desktop == null) desktop = Path.of(System.getProperty("user.home"), "Desktop");
+        return desktop.resolve(shortcutName + ".lnk");
+    }
+
+    /** Every place an ORPHIX shortcut may have been put by this or an older version. */
+    static java.util.List<Path> allShortcuts() {
+        java.util.Set<Path> s = new java.util.LinkedHashSet<>();
+        s.add(startMenuShortcut());
+        s.add(desktopShortcutPath());
+        s.add(Path.of(System.getProperty("user.home"), "Desktop", shortcutName + ".lnk"));
+        String od = System.getenv("OneDrive");
+        if (od != null && !od.isBlank()) s.add(Path.of(od, "Desktop", shortcutName + ".lnk"));
+        return new java.util.ArrayList<>(s);
+    }
+
+    private static final java.util.Map<String, Path> FOLDERS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** [Environment]::GetFolderPath for a special folder ("Desktop", "Programs"), cached; null on failure. */
+    static Path shellFolder(String name) {
+        Path cached = FOLDERS.get(name);
+        if (cached != null) return cached;
+        try {
+            Process p = new ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-Command",
+                "[Environment]::GetFolderPath('" + name + "')").redirectErrorStream(true).start();
+            String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+            if (p.waitFor() == 0 && !out.isBlank() && Files.isDirectory(Path.of(out))) {
+                Path dir = Path.of(out);
+                FOLDERS.put(name, dir);
+                return dir;
+            }
+        } catch (Exception ignored) { }
+        return null;
     }
 
     static void createShortcut(Path lnk, Path exe) throws IOException, InterruptedException {
@@ -184,8 +227,7 @@ public final class SelfInstaller {
      */
     public static void uninstall(boolean removeData, Path dataRoot) throws IOException, InterruptedException {
         Path dir = appDir();
-        Files.deleteIfExists(startMenuShortcut());
-        Files.deleteIfExists(desktopShortcutPath());
+        for (Path lnk : allShortcuts()) Files.deleteIfExists(lnk);
         try { run("reg", "delete", regKey(), "/f"); } catch (IOException alreadyGone) { }
         if (dir == null) return;
         StringBuilder ps = new StringBuilder()

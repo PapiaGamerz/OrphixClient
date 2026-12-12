@@ -71,13 +71,18 @@ public final class OrphixMod {
             }
         }
         Path dest = modsDir.resolve(jar);
-        if (Files.exists(dest) || Files.exists(modsDir.resolve(jar + ".disabled"))) return true;
+        Path disabled = modsDir.resolve(jar + ".disabled");
+        byte[] bundled;
         try (InputStream in = OrphixMod.class.getResourceAsStream(DIR + jar)) {
             if (in == null) return false;
-            Path tmp = modsDir.resolve(jar + ".part");
-            Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
-            Files.move(tmp, dest, StandardCopyOption.REPLACE_EXISTING);
+            bundled = in.readAllBytes();
         }
+        // same file name but different content (a fixed build): replace it; a disabled copy stays disabled
+        Path target = Files.exists(disabled) && !Files.exists(dest) ? disabled : dest;
+        if (Files.exists(target) && java.util.Arrays.equals(Files.readAllBytes(target), bundled)) return true;
+        Path tmp = modsDir.resolve(jar + ".part");
+        Files.write(tmp, bundled);
+        Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
         return true;
     }
 }

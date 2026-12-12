@@ -55,6 +55,7 @@ public final class Cosmetics {
     /** The ORPHIX cape texture for this player, or null for none / unknown yet. */
     public static ResourceLocation capeFor(UUID uuid) {
         if (uuid == null) return null;
+        if (!com.orphix.client.OrphixConfig.get().showCape) return null;
         if (uuid.equals(localUuid)) return localCape == null ? null : CAPES.get(localCape);
         Optional<String> known = cache.get(uuid);
         if (known != null) return known.map(CAPES::get).orElse(null);

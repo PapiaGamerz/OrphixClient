@@ -30,6 +30,8 @@ public final class OrphixConfig {
     public boolean hudEnabled = true;
     public boolean hudWatermark = true;
     public boolean showBadge = true;
+    public boolean showOwnNameplate = true;
+    public boolean showCape = true;
     public boolean hudFps = true;
     public boolean hudCoords = true;
     public boolean hudMemory = false;

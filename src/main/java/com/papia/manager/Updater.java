@@ -151,6 +151,7 @@ public final class Updater {
             $app = '%s'
             $exe = '%s'
             $log = Join-Path (Split-Path $zip) 'update.log'
+            $backup = Join-Path (Split-Path $zip) 'backup'
             try {
               try { Wait-Process -Id $pidToWait -Timeout 60 } catch {}
               $tmp = Join-Path (Split-Path $zip) 'staged'
@@ -158,8 +159,22 @@ public final class Updater {
               Expand-Archive -Path $zip -DestinationPath $tmp -Force
               $src = Get-ChildItem $tmp -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'ORPHIX Launcher.exe') } | Select-Object -First 1
               if (-not $src) { if (Test-Path (Join-Path $tmp 'ORPHIX Launcher.exe')) { $src = Get-Item $tmp } else { throw 'ORPHIX Launcher.exe not found in the update' } }
+              # signed builds only accept updates signed by the same publisher
+              $cur = Get-AuthenticodeSignature $exe
+              if ($cur.Status -eq 'Valid') {
+                $new = Get-AuthenticodeSignature (Join-Path $src.FullName 'ORPHIX Launcher.exe')
+                if ($new.Status -ne 'Valid' -or $new.SignerCertificate.Subject -ne $cur.SignerCertificate.Subject) {
+                  throw "the update is not signed by $($cur.SignerCertificate.Subject)"
+                }
+              }
+              # backup of the current version, used to roll back if the copy fails
+              robocopy $app $backup /MIR /XF *.jsa /R:2 /W:1 /NFL /NDL /NJH /NJS | Out-Null
+              if ($LASTEXITCODE -ge 8) { throw "backup failed ($LASTEXITCODE)" }
               robocopy $src.FullName $app /MIR /XF orphix-installed.marker *.jsa /R:3 /W:1 /NFL /NDL /NJH /NJS | Out-Null
-              if ($LASTEXITCODE -ge 8) { throw "copy failed ($LASTEXITCODE)" }
+              if ($LASTEXITCODE -ge 8 -or -not (Test-Path $exe)) {
+                robocopy $backup $app /MIR /XF *.jsa /R:3 /W:1 /NFL /NDL /NJH /NJS | Out-Null
+                throw "copy failed, the previous version was restored"
+              }
               Remove-Item $tmp -Recurse -Force
               Remove-Item $zip -Force
               "updated $(Get-Date)" | Out-File $log

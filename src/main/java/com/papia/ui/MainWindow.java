@@ -19,6 +19,7 @@ import javafx.scene.Cursor;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.image.Image;
@@ -92,6 +93,7 @@ public class MainWindow {
         this.pm       = pm;
         this.lm       = new LaunchManager(pm);
         this.javaPath = javaPath;
+        IconLoader.setCacheDir(pm.getDataRoot().resolve("cache").resolve("icons"));
         this.settings = pm.loadSettings();
         this.accounts = new AccountManager(settings, pm);
         this.services = new com.papia.services.OrphixServices(settings, pm);
@@ -239,53 +241,86 @@ public class MainWindow {
 
     private volatile boolean updating;
 
-    /** Checks GitHub for a newer launcher; manual = started from Settings (always reports a result). */
+    /** Checks GitHub for a newer launcher and tells the user the result. */
     public void checkForUpdates(boolean manual) {
         if (updating) return;
+        overlay.toast("Checking for updates...", false);
         Thread.ofVirtual().start(() -> {
             try {
                 com.papia.manager.Updater.Release r = com.papia.manager.Updater.check();
                 Platform.runLater(() -> {
                     if (r == null) {
-                        if (manual) overlay.toast("ORPHIX Launcher " + com.papia.util.LauncherConfig.VERSION
-                            + " is the latest version.", false);
+                        overlay.toast("ORPHIX is up to date (v" + com.papia.util.LauncherConfig.VERSION + ")", false);
                         return;
                     }
-                    if (!com.papia.manager.Updater.canSelfUpdate() || r.zipUrl() == null) {
-                        overlay.confirm("Update available", "ORPHIX Launcher " + r.version()
-                                + " is available. Open the download page?", "Open", false,
-                            () -> com.papia.util.LauncherConfig.openUrl(r.pageUrl()));
-                        return;
-                    }
-                    overlay.confirm("Update available",
-                        "ORPHIX Launcher " + r.version() + " is ready to install. The launcher will close, "
-                            + "update itself and open again. Your profiles, worlds and accounts are kept.",
-                        "Update now", false, () -> installUpdate(r));
+                    showUpdateDialog(r);
                 });
             } catch (Exception e) {
-                if (manual) Platform.runLater(() -> overlay.toast("Could not check for updates: " + e.getMessage(), true));
+                Platform.runLater(() -> overlay.toast(manual
+                    ? "Could not check for updates: " + e.getMessage()
+                    : "Could not check for updates (offline?)", true));
             }
         });
     }
 
-    private void installUpdate(com.papia.manager.Updater.Release r) {
-        if (gameProcess != null && gameProcess.isAlive()) {
-            overlay.toast("Close Minecraft first, then update.", true);
-            return;
-        }
+    private void showUpdateDialog(com.papia.manager.Updater.Release r) {
+        VBox box = new VBox(12);
+        box.setPadding(new Insets(24));
+        box.setPrefWidth(460);
+        Label title = Components.label("Update available", "modal-title");
+        Label ver = Components.label("ORPHIX Launcher " + r.version() + "  ·  you have "
+            + com.papia.util.LauncherConfig.VERSION, "muted");
+        String notes = r.notes() == null || r.notes().isBlank() ? "Bug fixes and improvements." : r.notes().trim();
+        Label notesLabel = new Label(notes.length() > 1500 ? notes.substring(0, 1500) + "..." : notes);
+        notesLabel.setWrapText(true);
+        notesLabel.setStyle("-fx-text-fill: #c8c8d0; -fx-font-size: 12px;");
+        ScrollPane sp = new ScrollPane(notesLabel);
+        sp.setFitToWidth(true);
+        sp.setPrefHeight(150);
+        sp.setStyle("-fx-background: #16161c; -fx-background-color: #16161c;");
+        Label note = Components.label("Your profiles, worlds, accounts, skins, mods and settings are kept.", "muted");
+        note.setWrapText(true);
+        boolean canInstall = com.papia.manager.Updater.canSelfUpdate() && r.zipUrl() != null;
+        Button later = Components.btn("Later");
+        later.setOnAction(e -> overlay.closeModal());
+        Button go = Components.btn(canInstall ? "Update now" : "Open download page", "btn-primary");
+        go.setOnAction(e -> {
+            if (!canInstall) { overlay.closeModal(); com.papia.util.LauncherConfig.openUrl(r.pageUrl()); return; }
+            if (gameProcess != null && gameProcess.isAlive()) { overlay.toast("Close Minecraft first, then update.", true); return; }
+            installUpdate(r, box);
+        });
+        HBox row = new HBox(10, Components.hSpacer(), later, go);
+        box.getChildren().addAll(title, ver, sp, note, row);
+        overlay.showModal(box, true);
+    }
+
+    private void installUpdate(com.papia.manager.Updater.Release r, VBox box) {
         updating = true;
-        overlay.toast("Downloading ORPHIX Launcher " + r.version() + "...", false);
+        ProgressBar bar = new ProgressBar(0);
+        bar.setMaxWidth(Double.MAX_VALUE);
+        Label status = Components.label("Downloading ORPHIX Launcher " + r.version() + "...", "muted");
+        box.getChildren().setAll(Components.label("Updating ORPHIX", "modal-title"), status, bar);
+        overlay.showModal(box, false);
         Thread.ofVirtual().start(() -> {
             try {
-                com.papia.manager.Updater.downloadAndStage(r, pm.getDataRoot().resolve("updates"), msg -> {});
+                com.papia.manager.Updater.downloadAndStage(r, pm.getDataRoot().resolve("updates"), msg -> Platform.runLater(() -> {
+                    status.setText(msg);
+                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)%").matcher(msg);
+                    if (m.find()) bar.setProgress(Integer.parseInt(m.group(1)) / 100.0);
+                    else if (msg.startsWith("Installing")) bar.setProgress(-1);
+                }));
                 Platform.runLater(() -> {
+                    status.setText("Restarting ORPHIX...");
                     DiscordRPC.shutdown();
                     Platform.exit();
                     System.exit(0);
                 });
             } catch (Exception e) {
                 updating = false;
-                Platform.runLater(() -> overlay.toast("Update failed: " + e.getMessage(), true));
+                Platform.runLater(() -> {
+                    overlay.closeModal();
+                    overlay.toast("Update failed: " + e.getMessage() + " Nothing was changed.", true);
+                });
             }
         });
     }

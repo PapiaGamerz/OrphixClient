@@ -18,7 +18,7 @@ import static com.orphix.client.screen.OrphixUi.*;
 /** ORPHIX Settings: FPS Boost, Zoom, HUD, Client and Performance. Changes save immediately. */
 public class OrphixSettingsScreen extends Screen {
 
-    private enum Tab { FPS("FPS Boost"), ZOOM("Zoom"), HUD("HUD"), CLIENT("Client"), PERF("Performance");
+    private enum Tab { FPS("FPS Boost"), ZOOM("Zoom"), HUD("HUD"), PLAYER("Player"), CLIENT("Client"), PERF("Performance");
         final String label; Tab(String l) { label = l; } }
 
     private static Tab lastTab = Tab.FPS;
@@ -54,6 +54,7 @@ public class OrphixSettingsScreen extends Screen {
             case FPS -> fpsTab();
             case ZOOM -> zoomTab();
             case HUD -> hudTab();
+            case PLAYER -> playerTab();
             case CLIENT -> clientTab();
             case PERF -> { }
         }
@@ -118,16 +119,24 @@ public class OrphixSettingsScreen extends Screen {
         addRenderableWidget(new Slider(cx, y, cw, 0.5, 2, c.hudScale, v -> String.format("HUD scale: %d%%", Math.round(v * 100)), v -> c.hudScale = v));
     }
 
+    private void playerTab() {
+        OrphixConfig c = OrphixConfig.get();
+        int y = cy + 4;
+        toggle(cx, y, cw, () -> "Show own nameplate (F5): " + onOff(c.showOwnNameplate), () -> c.showOwnNameplate = !c.showOwnNameplate);
+        y += 24;
+        toggle(cx, y, cw, () -> "ORPHIX badge before names: " + onOff(c.showBadge), () -> c.showBadge = !c.showBadge);
+        y += 24;
+        toggle(cx, y, cw, () -> "Show ORPHIX capes: " + onOff(c.showCape), () -> c.showCape = !c.showCape);
+        y += 24;
+        toggle(cx, y, cw, () -> "Gamertag in HUD: " + onOff(c.hudWatermark), () -> c.hudWatermark = !c.hudWatermark);
+    }
+
     private void clientTab() {
         OrphixConfig c = OrphixConfig.get();
         int y = cy + 4;
         toggle(cx, y, cw, () -> "ORPHIX main menu: " + onOff(c.customMainMenu), () -> c.customMainMenu = !c.customMainMenu);
         y += 24;
         toggle(cx, y, cw, () -> "ORPHIX loading screen: " + onOff(c.customLoadingScreen), () -> c.customLoadingScreen = !c.customLoadingScreen);
-        y += 24;
-        int half = (cw - 6) / 2;
-        toggle(cx, y, half, () -> "Name badge: " + onOff(c.showBadge), () -> c.showBadge = !c.showBadge);
-        toggle(cx + half + 6, y, half, () -> "HUD gamertag: " + onOff(c.hudWatermark), () -> c.hudWatermark = !c.hudWatermark);
         y += 24;
         var o = minecraft.options;
         add(o.guiScale().createButton(o, cx, y, cw));
@@ -161,6 +170,7 @@ public class OrphixSettingsScreen extends Screen {
             case FPS -> "Presets change Minecraft's video settings";
             case ZOOM -> "Key: " + OrphixClient.zoomKeyName() + "  (change it in Controls)";
             case HUD -> "What the ORPHIX HUD shows in game";
+            case PLAYER -> "Your name, badge and cape in game";
             case CLIENT -> "Menus and interface";
             case PERF -> "Live numbers from this game session";
         };

@@ -495,8 +495,7 @@ public class ModsPage extends BasePage {
         StackPane icon = iconPane(56, title.substring(0, 1).toUpperCase());
         String iconUrl = str(hit, "icon_url", null);
         if (iconUrl != null && !iconUrl.isBlank()) {
-            try { attachIcon(icon, new Image(iconUrl, 112, 112, true, true, true), 56); }
-            catch (Exception ignored) {}
+            loadIcon(icon, iconUrl, 56);
         }
 
         Label titleL = new Label(title);
@@ -639,8 +638,7 @@ public class ModsPage extends BasePage {
         StackPane icon = iconPane(72, title.substring(0, 1).toUpperCase());
         String iconUrl = str(hit, "icon_url", null);
         if (iconUrl != null && !iconUrl.isBlank()) {
-            try { attachIcon(icon, new Image(iconUrl, 144, 144, true, true, true), 72); }
-            catch (Exception ignored) {}
+            loadIcon(icon, iconUrl, 72);
         }
         Label t = new Label(title);
         t.setWrapText(true);
@@ -721,7 +719,9 @@ public class ModsPage extends BasePage {
             }
             if (gUrl != null) {
                 try {
-                    ImageView iv = new ImageView(new Image(gUrl, 800, 0, true, true, true));
+                    ImageView iv = new ImageView();
+                    iv.setFitHeight(0);
+                    com.papia.ui.IconLoader.load(gUrl, 400, iv::setImage);
                     iv.setFitWidth(394);
                     iv.setPreserveRatio(true);
                     iv.setSmooth(true);
@@ -1320,6 +1320,16 @@ public class ModsPage extends BasePage {
         clip.setArcWidth(12); clip.setArcHeight(12);
         p.setClip(clip);
         return p;
+    }
+
+    /** Remote icon (Modrinth URLs are often WebP): the letter placeholder stays until it loads. */
+    private void loadIcon(StackPane pane, String url, double s) {
+        com.papia.ui.IconLoader.load(url, s, img -> {
+            ImageView iv = new ImageView(img);
+            iv.setFitWidth(s); iv.setFitHeight(s);
+            iv.setPreserveRatio(true); iv.setSmooth(true);
+            pane.getChildren().setAll(iv);
+        });
     }
 
     private void attachIcon(StackPane pane, Image img, double s) {

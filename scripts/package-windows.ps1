@@ -62,6 +62,10 @@ jpackage --type app-image `
     --dest $Out
 if ($LASTEXITCODE -ne 0) { throw 'jpackage failed' }
 
+# 2b) Authenticode signing of the app (launcher exe + unsigned DLLs) before it is zipped.
+#     Unsigned when no certificate is configured; see scripts\sign-windows.ps1.
+& (Join-Path $PSScriptRoot 'sign-windows.ps1') -Files $image
+
 # 3) zip + checksum for GitHub Releases
 $zip = Join-Path $Out "ORPHIX-Launcher-$version-windows.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
@@ -89,6 +93,9 @@ $offline = Join-Path $Out 'ORPHIX-Launcher-Setup.exe'
     /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll `
     (Join-Path $root 'scripts\bootstrapper\OrphixSetup.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Building ORPHIX-Launcher-Setup.exe failed' }
+
+# 6) sign both Setup programs (after the signed app was embedded in the offline Setup)
+& (Join-Path $PSScriptRoot 'sign-windows.ps1') -Files $setup, $offline
 
 Write-Host ""
 Write-Host "App:  $image\$appName.exe"
