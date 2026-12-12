@@ -19,6 +19,8 @@
         <javafx.version>21.0.2</javafx.version>
         <!-- override with -Dorphix.buildDir=... to build somewhere else (e.g. another drive) -->
         <orphix.buildDir>${project.basedir}/target</orphix.buildDir>
+        <!-- launcher version; CI passes -Dorphix.version=2.0.<build number> for every commit -->
+        <orphix.version>${project.version}</orphix.version>
     </properties>
 
 
@@ -72,6 +74,19 @@
 
     <build>
         <directory>${orphix.buildDir}</directory>
+        <resources>
+            <!-- only the version file is filtered; everything else (jars, images) is copied as is -->
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+                <includes><include>orphix-version.properties</include></includes>
+            </resource>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>false</filtering>
+                <excludes><exclude>orphix-version.properties</exclude></excludes>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.openjfx</groupId>

@@ -23,7 +23,7 @@ Discord tokens are stored AES-GCM encrypted; session tokens only as SHA-256 hash
 ```bash
 mvn package
 export ORPHIX_PUBLIC_URL=https://api.example.com
-export DISCORD_CLIENT_ID=...
+export DISCORD_CLIENT_ID=1568877806929059931   # ORPHIX app (default)
 export DISCORD_CLIENT_SECRET=...
 export DISCORD_GUILD_ID=1580269569816403980   # OrphixClient server (default)
 export DISCORD_INVITE_URL=https://discord.gg/2SSs3aBMWQ   # default

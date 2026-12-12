@@ -8,7 +8,23 @@ import java.nio.file.Paths;
 public final class LauncherConfig {
     private LauncherConfig() {}
 
-    public static final String VERSION = "2.0.0";
+    /**
+     * Launcher version. Written into orphix-version.properties at build time: every commit
+     * pushed to GitHub is built as 2.0.<build number> (see .github/workflows/release.yml).
+     */
+    public static final String VERSION = readVersion();
+
+    private static String readVersion() {
+        try (var in = LauncherConfig.class.getResourceAsStream("/orphix-version.properties")) {
+            if (in != null) {
+                var p = new java.util.Properties();
+                p.load(in);
+                String v = p.getProperty("version", "").trim();
+                if (!v.isEmpty() && !v.startsWith("$")) return v;
+            }
+        } catch (Exception ignored) { }
+        return "2.0.0";
+    }
     /** GitHub repository whose Releases deliver launcher updates (see manager/Updater). */
     public static final String UPDATE_REPO = "papiagamerz/OrphixClient";
 

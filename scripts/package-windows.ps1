@@ -6,7 +6,9 @@
 #
 # Needs JDK 21+ (with jpackage) and Maven on PATH.
 param(
-    [string]$Out = (Join-Path $PSScriptRoot '..\dist')
+    [string]$Out = (Join-Path $PSScriptRoot '..\dist'),
+    # launcher version; CI passes 2.0.<build number>. Default: the version in pom.xml
+    [string]$Version = ''
 )
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..')
@@ -14,25 +16,22 @@ $Out = [System.IO.Path]::GetFullPath($Out)
 $build = Join-Path $Out 'build'
 New-Item -ItemType Directory -Force $Out | Out-Null
 
-# version from pom.xml (single source of truth, must match LauncherConfig.VERSION)
 [xml]$pom = Get-Content (Join-Path $root 'pom.xml')
-$version = $pom.project.version
-$cfg = Get-Content (Join-Path $root 'src\main\java\com\papia\util\LauncherConfig.java') -Raw
-if ($cfg -notmatch "VERSION = `"$([regex]::Escape($version))`"") {
-    throw "pom.xml version $version does not match LauncherConfig.VERSION. Update both."
-}
+$jarVersion = $pom.project.version          # name of the jar Maven builds
+$version = if ($Version) { $Version } else { $jarVersion }
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must look like 2.0.5 (got '$version')" }
 Write-Host "ORPHIX Launcher $version"
 
 # 1) fat jar
 Push-Location $root
-mvn -q package -DskipTests "-Dorphix.buildDir=$build"
+mvn -q package -DskipTests "-Dorphix.buildDir=$build" "-Dorphix.version=$version"
 if ($LASTEXITCODE -ne 0) { throw 'Maven build failed' }
 Pop-Location
 
 $inDir = Join-Path $Out 'input'
 if (Test-Path $inDir) { Remove-Item $inDir -Recurse -Force }
 New-Item -ItemType Directory $inDir | Out-Null
-Copy-Item (Join-Path $build "orphix-client-$version.jar") $inDir
+Copy-Item (Join-Path $build "orphix-client-$jarVersion.jar") $inDir
 
 # 2) app image with a trimmed Java runtime
 $appName = 'ORPHIX Launcher'
@@ -49,7 +48,7 @@ jpackage --type app-image `
     --description 'ORPHIX Launcher for Minecraft' `
     --icon (Join-Path $root 'src\main\packaging\orphix.ico') `
     --input $inDir `
-    --main-jar "orphix-client-$version.jar" `
+    --main-jar "orphix-client-$jarVersion.jar" `
     --main-class com.papia.Main `
     --add-modules $modules `
     --jlink-options '--strip-debug --no-header-files --no-man-pages --compress=zip-6' `

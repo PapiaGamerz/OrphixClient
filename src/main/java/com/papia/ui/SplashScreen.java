@@ -73,6 +73,10 @@ public class SplashScreen {
                 ProfileManager pm = new ProfileManager();
                 String javaPath = null;
 
+                // Automatic update (like FastClient): every commit on GitHub becomes a release;
+                // a newer one is downloaded and installed here, then ORPHIX reopens by itself.
+                if (com.papia.manager.Updater.canSelfUpdate()) autoUpdate(pm);
+
                 Platform.runLater(() -> {
                     stage.close();
                     MainWindow mw = new MainWindow(pm, javaPath);
@@ -86,5 +90,41 @@ public class SplashScreen {
                     statusLabel.setText("Error: " + e.getMessage()));
             }
         });
+    }
+
+    /** Checks GitHub; installs a newer build and exits (the update helper reopens ORPHIX). */
+    private void autoUpdate(ProfileManager pm) {
+        Platform.runLater(() -> { statusLabel.setText("Checking for updates..."); progressBar.setProgress(-1); });
+        com.papia.manager.Updater.Release r;
+        try {
+            r = com.papia.manager.Updater.check();
+        } catch (Exception offline) {
+            status("Could not check for updates", 1);   // offline: start normally
+            return;
+        }
+        if (r == null || r.zipUrl() == null) {
+            status("ORPHIX is up to date", 1);
+            return;
+        }
+        try {
+            status("Updating ORPHIX to " + r.version() + "...", 0);
+            com.papia.manager.Updater.downloadAndStage(r, pm.getDataRoot().resolve("updates"), msg -> {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)%").matcher(msg);
+                double p = m.find() ? Integer.parseInt(m.group(1)) / 100.0 : -1;
+                status(msg.startsWith("Downloading") ? "Updating ORPHIX to " + r.version() + "... "
+                    + (p >= 0 ? Math.round(p * 100) + "%" : "") : msg, p);
+            });
+            status("Restarting ORPHIX...", 1);
+            Thread.sleep(300);
+            Platform.exit();
+            System.exit(0);
+        } catch (Exception e) {
+            status("Update failed, starting ORPHIX " + com.papia.util.LauncherConfig.VERSION, 1);   // nothing was changed
+            try { Thread.sleep(900); } catch (InterruptedException ignored) { }
+        }
+    }
+
+    private void status(String text, double progress) {
+        Platform.runLater(() -> { statusLabel.setText(text); progressBar.setProgress(progress); });
     }
 }

@@ -1,10 +1,19 @@
-# Push a tag like v2.0.1 (matching pom.xml + LauncherConfig.VERSION) to publish a release.
-# Installed launchers find it through the GitHub Releases API and update themselves.
+# Every push to main that changes the launcher builds a new version (2.0.<build number>) and
+# publishes it as a GitHub release. Installed launchers check at startup and update themselves.
 name: Release ORPHIX Launcher
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'orphix-backend/**'
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -24,13 +33,14 @@ jobs:
           java-version: '21'
           cache: maven
 
-      - name: Check tag matches version
+      - name: Version for this build
         shell: pwsh
         run: |
           [xml]$pom = Get-Content pom.xml
-          if ("v$($pom.project.version)" -ne "${{ github.ref_name }}") {
-            throw "Tag ${{ github.ref_name }} does not match pom.xml version $($pom.project.version)"
-          }
+          $p = $pom.project.version.Split('.')
+          $v = "$($p[0]).$($p[1]).${{ github.run_number }}"
+          "ORPHIX_VERSION=$v" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          Write-Host "Building ORPHIX Launcher $v"
 
       # Code signing (optional until a certificate exists). Add these repository secrets:
       #   ORPHIX_SIGN_PFX_BASE64   the .pfx certificate, base64-encoded
@@ -49,7 +59,7 @@ jobs:
         shell: pwsh
         env:
           ORPHIX_SIGN_PFX_PASSWORD: ${{ secrets.ORPHIX_SIGN_PFX_PASSWORD }}
-        run: ./scripts/package-windows.ps1 -Out dist
+        run: ./scripts/package-windows.ps1 -Out dist -Version $env:ORPHIX_VERSION
 
       - name: Remove signing certificate
         if: ${{ always() && env.HAS_CERT == 'true' }}
@@ -61,10 +71,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $v = "${{ github.ref_name }}".TrimStart('v')
-          gh release create "${{ github.ref_name }}" `
+          $v = $env:ORPHIX_VERSION
+          gh release create "v$v" `
             "dist/ORPHIX-Launcher-$v-windows.zip" `
             "dist/ORPHIX-Launcher-$v-windows.zip.sha256" `
             "dist/ORPHIX-Launcher-Setup.exe" `
             "dist/ORPHIX-Client-Setup.exe" `
+            --target "${{ github.sha }}" --latest `
             --title "ORPHIX Launcher $v" --generate-notes

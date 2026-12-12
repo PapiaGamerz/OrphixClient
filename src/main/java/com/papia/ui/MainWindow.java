@@ -231,17 +231,13 @@ public class MainWindow {
         });
         discordDelay.play();
 
-        // Look for a launcher update once the UI has settled
-        PauseTransition updateDelay = new PauseTransition(Duration.seconds(6));
-        updateDelay.setOnFinished(ev -> checkForUpdates(false));
-        updateDelay.play();
     }
 
     // ── launcher updates (GitHub Releases) ────────────────────────────────────
 
     private volatile boolean updating;
 
-    /** Checks GitHub for a newer launcher and tells the user the result. */
+    /** "Check for updates" in Settings: installs a newer build right away (no questions). */
     public void checkForUpdates(boolean manual) {
         if (updating) return;
         overlay.toast("Checking for updates...", false);
@@ -251,47 +247,21 @@ public class MainWindow {
                 Platform.runLater(() -> {
                     if (r == null) {
                         overlay.toast("ORPHIX is up to date (v" + com.papia.util.LauncherConfig.VERSION + ")", false);
-                        return;
+                    } else if (!com.papia.manager.Updater.canSelfUpdate() || r.zipUrl() == null) {
+                        overlay.toast("ORPHIX " + r.version() + " is available on GitHub.", false);
+                    } else if (gameProcess != null && gameProcess.isAlive()) {
+                        overlay.toast("ORPHIX " + r.version() + " is available: it installs the next time ORPHIX starts.", false);
+                    } else {
+                        VBox box = new VBox(12);
+                        box.setPadding(new Insets(24));
+                        box.setPrefWidth(420);
+                        installUpdate(r, box);
                     }
-                    showUpdateDialog(r);
                 });
             } catch (Exception e) {
-                Platform.runLater(() -> overlay.toast(manual
-                    ? "Could not check for updates: " + e.getMessage()
-                    : "Could not check for updates (offline?)", true));
+                Platform.runLater(() -> overlay.toast("Could not check for updates: " + e.getMessage(), true));
             }
         });
-    }
-
-    private void showUpdateDialog(com.papia.manager.Updater.Release r) {
-        VBox box = new VBox(12);
-        box.setPadding(new Insets(24));
-        box.setPrefWidth(460);
-        Label title = Components.label("Update available", "modal-title");
-        Label ver = Components.label("ORPHIX Launcher " + r.version() + "  ·  you have "
-            + com.papia.util.LauncherConfig.VERSION, "muted");
-        String notes = r.notes() == null || r.notes().isBlank() ? "Bug fixes and improvements." : r.notes().trim();
-        Label notesLabel = new Label(notes.length() > 1500 ? notes.substring(0, 1500) + "..." : notes);
-        notesLabel.setWrapText(true);
-        notesLabel.setStyle("-fx-text-fill: #c8c8d0; -fx-font-size: 12px;");
-        ScrollPane sp = new ScrollPane(notesLabel);
-        sp.setFitToWidth(true);
-        sp.setPrefHeight(150);
-        sp.setStyle("-fx-background: #16161c; -fx-background-color: #16161c;");
-        Label note = Components.label("Your profiles, worlds, accounts, skins, mods and settings are kept.", "muted");
-        note.setWrapText(true);
-        boolean canInstall = com.papia.manager.Updater.canSelfUpdate() && r.zipUrl() != null;
-        Button later = Components.btn("Later");
-        later.setOnAction(e -> overlay.closeModal());
-        Button go = Components.btn(canInstall ? "Update now" : "Open download page", "btn-primary");
-        go.setOnAction(e -> {
-            if (!canInstall) { overlay.closeModal(); com.papia.util.LauncherConfig.openUrl(r.pageUrl()); return; }
-            if (gameProcess != null && gameProcess.isAlive()) { overlay.toast("Close Minecraft first, then update.", true); return; }
-            installUpdate(r, box);
-        });
-        HBox row = new HBox(10, Components.hSpacer(), later, go);
-        box.getChildren().addAll(title, ver, sp, note, row);
-        overlay.showModal(box, true);
     }
 
     private void installUpdate(com.papia.manager.Updater.Release r, VBox box) {

@@ -26,7 +26,8 @@ public record Config(
         return new Config(
             Integer.parseInt(env.getOrDefault("PORT", "8080")),
             require(env, "ORPHIX_PUBLIC_URL").replaceAll("/+$", ""),
-            require(env, "DISCORD_CLIENT_ID"),
+            // ORPHIX Discord application (public id). The client secret is never in the code.
+            env.getOrDefault("DISCORD_CLIENT_ID", "1568877806929059931"),
             require(env, "DISCORD_CLIENT_SECRET"),
             // the official ORPHIX Discord server ("OrphixClient"); override for testing
             env.getOrDefault("DISCORD_GUILD_ID", "1580269569816403980"),
