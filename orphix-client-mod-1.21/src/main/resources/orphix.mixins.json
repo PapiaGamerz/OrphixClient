@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "package": "com.orphix.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "AbstractClientPlayerMixin",
+    "PlayerBadgeMixin",
+    "CameraMixin",
+    "LoadingOverlayMixin",
+    "GuiMixin",
+    "MouseHandlerMixin"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}

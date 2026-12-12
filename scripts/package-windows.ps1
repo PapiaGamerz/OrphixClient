@@ -1,0 +1,98 @@
+# Builds the Windows app: "ORPHIX Launcher\ORPHIX Launcher.exe" with its own Java runtime
+# (players do not need Java installed), plus ORPHIX-Launcher-<version>-windows.zip and .sha256
+# for GitHub Releases (the launcher's auto-updater downloads that zip).
+#
+#   powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1 [-Out D:\orphix-dev\dist]
+#
+# Needs JDK 21+ (with jpackage) and Maven on PATH.
+param(
+    [string]$Out = (Join-Path $PSScriptRoot '..\dist')
+)
+$ErrorActionPreference = 'Stop'
+$root = Resolve-Path (Join-Path $PSScriptRoot '..')
+$Out = [System.IO.Path]::GetFullPath($Out)
+$build = Join-Path $Out 'build'
+New-Item -ItemType Directory -Force $Out | Out-Null
+
+# version from pom.xml (single source of truth, must match LauncherConfig.VERSION)
+[xml]$pom = Get-Content (Join-Path $root 'pom.xml')
+$version = $pom.project.version
+$cfg = Get-Content (Join-Path $root 'src\main\java\com\papia\util\LauncherConfig.java') -Raw
+if ($cfg -notmatch "VERSION = `"$([regex]::Escape($version))`"") {
+    throw "pom.xml version $version does not match LauncherConfig.VERSION. Update both."
+}
+Write-Host "ORPHIX Launcher $version"
+
+# 1) fat jar
+Push-Location $root
+mvn -q package -DskipTests "-Dorphix.buildDir=$build"
+if ($LASTEXITCODE -ne 0) { throw 'Maven build failed' }
+Pop-Location
+
+$inDir = Join-Path $Out 'input'
+if (Test-Path $inDir) { Remove-Item $inDir -Recurse -Force }
+New-Item -ItemType Directory $inDir | Out-Null
+Copy-Item (Join-Path $build "orphix-client-$version.jar") $inDir
+
+# 2) app image with a trimmed Java runtime
+$appName = 'ORPHIX Launcher'
+$image = Join-Path $Out $appName
+if (Test-Path $image) { Remove-Item $image -Recurse -Force }
+$modules = 'java.base,java.desktop,java.naming,java.net.http,java.scripting,java.security.jgss,java.sql,' +
+           'jdk.httpserver,jdk.jfr,jdk.jsobject,jdk.management,jdk.unsupported,jdk.xml.dom,' +
+           'jdk.crypto.ec,jdk.naming.dns,jdk.charsets,jdk.localedata,jdk.zipfs'
+jpackage --type app-image `
+    --name $appName `
+    --app-version $version `
+    --vendor 'PapiaGamerzYT' `
+    --copyright 'Copyright (c) PapiaGamerzYT' `
+    --description 'ORPHIX Launcher for Minecraft' `
+    --icon (Join-Path $root 'src\main\packaging\orphix.ico') `
+    --input $inDir `
+    --main-jar "orphix-client-$version.jar" `
+    --main-class com.papia.Main `
+    --add-modules $modules `
+    --jlink-options '--strip-debug --no-header-files --no-man-pages --compress=zip-6' `
+    --java-options '-Xms64m' `
+    --java-options '-XX:+UseSerialGC' `
+    --java-options '-XX:TieredStopAtLevel=1' `
+    --java-options '-XX:+AutoCreateSharedArchive' `
+    --java-options '-XX:SharedArchiveFile=$APPDIR/orphix-launcher.jsa' `
+    --java-options '-Dfile.encoding=UTF-8' `
+    --dest $Out
+if ($LASTEXITCODE -ne 0) { throw 'jpackage failed' }
+
+# 3) zip + checksum for GitHub Releases
+$zip = Join-Path $Out "ORPHIX-Launcher-$version-windows.zip"
+if (Test-Path $zip) { Remove-Item $zip -Force }
+Compress-Archive -Path $image -DestinationPath $zip -CompressionLevel Optimal
+$hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+"$hash  ORPHIX-Launcher-$version-windows.zip" | Out-File -Encoding ascii "$zip.sha256"
+
+Remove-Item $inDir -Recurse -Force
+
+# 4) ORPHIX-Client-Setup.exe: small web installer (one file) that downloads the newest release
+#    zip from GitHub, verifies it and opens the Setup wizard built into ORPHIX Launcher.exe.
+#    Compiled with the C# compiler that ships with Windows (.NET Framework 4.x).
+$csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+$setup = Join-Path $Out 'ORPHIX-Client-Setup.exe'
+& $csc /nologo /target:winexe /optimize+ "/win32icon:$(Join-Path $root 'src\main\packaging\orphix.ico')" "/out:$setup" `
+    /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll `
+    (Join-Path $root 'scripts\bootstrapper\OrphixSetup.cs')
+if ($LASTEXITCODE -ne 0) { throw 'Building ORPHIX-Client-Setup.exe failed' }
+
+# 5) ORPHIX-Launcher-Setup.exe: offline Setup, one file with the whole app inside (like Prism
+#    Launcher's Setup.exe). Click it -> install wizard; no zip, no download.
+$offline = Join-Path $Out 'ORPHIX-Launcher-Setup.exe'
+& $csc /nologo /target:winexe /optimize+ "/win32icon:$(Join-Path $root 'src\main\packaging\orphix.ico')" `
+    "/resource:$zip,payload.zip" "/out:$offline" `
+    /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll `
+    (Join-Path $root 'scripts\bootstrapper\OrphixSetup.cs')
+if ($LASTEXITCODE -ne 0) { throw 'Building ORPHIX-Launcher-Setup.exe failed' }
+
+Write-Host ""
+Write-Host "App:  $image\$appName.exe"
+Write-Host "Zip:  $zip"
+Write-Host "SHA:  $hash"
+Write-Host "Offline Setup: $offline  (one file, everything inside)"
+Write-Host "Web Setup:     $setup  (small, downloads the newest release)"

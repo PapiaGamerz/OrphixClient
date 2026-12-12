@@ -1,0 +1,271 @@
+package com.papia.ui;
+
+import com.papia.model.SavedAccount;
+import javafx.scene.image.*;
+
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+
+/** Skin validation, local storage and 2D rendering helpers. */
+public final class SkinTools {
+
+    private SkinTools() {}
+
+    /** A validated skin, always normalized to 64x64. */
+    public static final class Skin {
+        public final Image image;
+        public final boolean slim;
+        Skin(Image image, boolean slim) { this.image = image; this.slim = slim; }
+    }
+
+    // ── Storage ───────────────────────────────────────────────────────────────
+
+    public static Path skinFile(MainWindow mw, SavedAccount a) {
+        String safe = String.valueOf(a.id).replaceAll("[^A-Za-z0-9_.-]", "_");
+        return mw.pm.getDataRoot().resolve("skins").resolve(safe + ".png");
+    }
+
+    public static boolean hasSaved(MainWindow mw, SavedAccount a) {
+        return Files.isRegularFile(skinFile(mw, a));
+    }
+
+    public static long stamp(MainWindow mw, SavedAccount a) {
+        try {
+            Path f = skinFile(mw, a);
+            return Files.isRegularFile(f) ? Files.getLastModifiedTime(f).toMillis() : 0;
+        } catch (Exception e) { return 0; }
+    }
+
+    public static Skin loadSaved(MainWindow mw, SavedAccount a) {
+        Path f = skinFile(mw, a);
+        if (!Files.isRegularFile(f)) return null;
+        try { return read(f.toFile()); } catch (Exception e) { return null; }
+    }
+
+    public static void save(MainWindow mw, SavedAccount a, File src) throws IOException {
+        Path dest = skinFile(mw, a);
+        Files.createDirectories(dest.getParent());
+        Files.copy(src.toPath(), dest, StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    public static void reset(MainWindow mw, SavedAccount a) throws IOException {
+        Files.deleteIfExists(skinFile(mw, a));
+    }
+
+    // ── Online skins ──────────────────────────────────────────────────────────
+
+    /** Default skin for new and offline accounts (Steve, served by Mojang's texture server). */
+    private static final String STEVE_URL =
+        "https://textures.minecraft.net/texture/1a4af718455d4aab528e7a61f86fa25e6a369d1768dcb13f7df319a713eb810b";
+
+    /**
+     * The skin to show for an account: a skin chosen in ORPHIX first, then the skin on the
+     * Microsoft account (downloaded from Mojang's public profile and cached), then Steve.
+     * Does network I/O: call off the FX thread. Never returns null unless all sources fail.
+     */
+    public static Skin resolve(MainWindow mw, SavedAccount a) {
+        if (a != null) {
+            Skin custom = loadSaved(mw, a);
+            if (custom != null) return custom;
+            if (a.isMicrosoft() && a.uuid != null && !a.uuid.isBlank()) {
+                Skin ms = mojang(mw, a.uuid);
+                if (ms != null) return ms;
+            }
+        }
+        return steve(mw);
+    }
+
+    /** Skin of a Microsoft account from sessionserver (public, no token); cached for offline use. */
+    public static Skin mojang(MainWindow mw, String uuid) {
+        String id = uuid.replace("-", "").replaceAll("[^A-Za-z0-9]", "");
+        Path cache = mw.pm.getDataRoot().resolve("skins").resolve("mojang-" + id + ".png");
+        try {
+            com.google.gson.JsonObject o = com.papia.util.HttpUtil.fetchJson(
+                "https://sessionserver.mojang.com/session/minecraft/profile/" + id).getAsJsonObject();
+            for (var el : o.getAsJsonArray("properties")) {
+                var prop = el.getAsJsonObject();
+                if (!"textures".equals(prop.get("name").getAsString())) continue;
+                String decoded = new String(java.util.Base64.getDecoder().decode(prop.get("value").getAsString()),
+                    java.nio.charset.StandardCharsets.UTF_8);
+                var tex = com.google.gson.JsonParser.parseString(decoded).getAsJsonObject().getAsJsonObject("textures");
+                if (tex == null || !tex.has("SKIN")) return steve(mw);   // the account uses a default skin
+                String url = tex.getAsJsonObject("SKIN").get("url").getAsString().replace("http://", "https://");
+                download(url, cache);
+            }
+        } catch (Exception ignored) {
+            // offline or rate limited: fall back to the last cached copy
+        }
+        try { return Files.isRegularFile(cache) ? read(cache.toFile()) : null; } catch (Exception e) { return null; }
+    }
+
+    public static Skin steve(MainWindow mw) {
+        Path cache = mw.pm.getDataRoot().resolve("skins").resolve("default-steve.png");
+        try {
+            if (!Files.isRegularFile(cache)) download(STEVE_URL, cache);
+            return read(cache.toFile());
+        } catch (Exception e) { return null; }
+    }
+
+    private static void download(String url, Path dest) throws IOException {
+        Files.createDirectories(dest.getParent());
+        Path tmp = dest.resolveSibling(dest.getFileName() + ".part");
+        try (var in = java.net.URI.create(url).toURL().openStream()) {
+            Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
+        }
+        read(tmp.toFile());   // validates before replacing the cached copy
+        Files.move(tmp, dest, StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    // ── Validation ────────────────────────────────────────────────────────────
+
+    /** Reads and validates a skin file. Throws IOException with a readable message. */
+    public static Skin read(File f) throws IOException {
+        if (f == null || !f.isFile()) throw new IOException("File not found.");
+        if (f.length() > 2_000_000) throw new IOException("File is too large to be a skin.");
+
+        byte[] b = Files.readAllBytes(f.toPath());
+        byte[] sig = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+        if (b.length < 8) throw new IOException("This is not a PNG file.");
+        for (int i = 0; i < 8; i++)
+            if (b[i] != sig[i]) throw new IOException("This is not a PNG file.");
+
+        Image img = new Image(new ByteArrayInputStream(b));
+        if (img.isError()) throw new IOException("Could not read this PNG.");
+
+        int w = (int) img.getWidth(), h = (int) img.getHeight();
+        if (w != 64 || (h != 64 && h != 32))
+            throw new IOException("Invalid size " + w + "x" + h
+                + ". A Minecraft skin must be 64x64 (or old 64x32).");
+
+        Image norm = normalize(img, h);
+        PixelReader pr = norm.getPixelReader();
+
+        // Head must contain visible pixels
+        boolean headVisible = false;
+        for (int y = 8; y < 16 && !headVisible; y++)
+            for (int x = 8; x < 16; x++)
+                if ((pr.getArgb(x, y) >>> 24) != 0) { headVisible = true; break; }
+        if (!headVisible) throw new IOException("Invalid skin: the head area is empty.");
+
+        // Slim (Alex) arms: the 4th arm column is fully transparent
+        boolean slim = false;
+        if (h == 64) {
+            boolean r = true, l = true;
+            for (int y = 20; y < 32; y++) {
+                if ((pr.getArgb(47, y) >>> 24) != 0) r = false;
+                if ((pr.getArgb(55, y) >>> 24) != 0) l = false;
+            }
+            slim = r && l;
+        }
+        return new Skin(norm, slim);
+    }
+
+    /** Converts old 64x32 skins to 64x64 (mirrors right limbs onto left limbs). */
+    private static Image normalize(Image img, int h) {
+        PixelReader pr = img.getPixelReader();
+        WritableImage out = new WritableImage(64, 64);
+        PixelWriter pw = out.getPixelWriter();
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < 64; x++)
+                pw.setArgb(x, y, pr.getArgb(x, y));
+
+        if (h == 32) {
+            // left leg (16,48) <- right leg (0,16)
+            flip(pr, pw, 4, 16, 4, 4, 20, 48);
+            flip(pr, pw, 8, 16, 4, 4, 24, 48);
+            flip(pr, pw, 8, 20, 4, 12, 16, 52);
+            flip(pr, pw, 4, 20, 4, 12, 20, 52);
+            flip(pr, pw, 0, 20, 4, 12, 24, 52);
+            flip(pr, pw, 12, 20, 4, 12, 28, 52);
+            // left arm (32,48) <- right arm (40,16)
+            flip(pr, pw, 44, 16, 4, 4, 36, 48);
+            flip(pr, pw, 48, 16, 4, 4, 40, 48);
+            flip(pr, pw, 48, 20, 4, 12, 32, 52);
+            flip(pr, pw, 44, 20, 4, 12, 36, 52);
+            flip(pr, pw, 40, 20, 4, 12, 40, 52);
+            flip(pr, pw, 52, 20, 4, 12, 44, 52);
+        }
+        return out;
+    }
+
+    private static void flip(PixelReader pr, PixelWriter pw,
+                             int sx, int sy, int w, int h, int dx, int dy) {
+        for (int j = 0; j < h; j++)
+            for (int i = 0; i < w; i++)
+                pw.setArgb(dx + (w - 1 - i), dy + j, pr.getArgb(sx + i, sy + j));
+    }
+
+    // ── Image helpers ─────────────────────────────────────────────────────────
+
+    /** Nearest-neighbour upscale (keeps pixels crisp). */
+    public static Image upscale(Image src, int k) {
+        int w = (int) src.getWidth(), h = (int) src.getHeight();
+        PixelReader pr = src.getPixelReader();
+        WritableImage out = new WritableImage(w * k, h * k);
+        PixelWriter pw = out.getPixelWriter();
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) {
+                int argb = pr.getArgb(x, y);
+                for (int ky = 0; ky < k; ky++)
+                    for (int kx = 0; kx < k; kx++)
+                        pw.setArgb(x * k + kx, y * k + ky, argb);
+            }
+        return out;
+    }
+
+    /** Copy with alpha forced to 255 (base layers ignore transparency in-game). */
+    public static Image opaque(Image src) {
+        int w = (int) src.getWidth(), h = (int) src.getHeight();
+        PixelReader pr = src.getPixelReader();
+        WritableImage out = new WritableImage(w, h);
+        PixelWriter pw = out.getPixelWriter();
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                pw.setArgb(x, y, pr.getArgb(x, y) | 0xFF000000);
+        return out;
+    }
+
+    // ── 2D front render (used on the home page) ───────────────────────────────
+
+    public static Image renderFront(Skin skin, int s) {
+        PixelReader src = skin.image.getPixelReader();
+        WritableImage out = new WritableImage(16 * s, 32 * s);
+        PixelWriter dst = out.getPixelWriter();
+        int aw = skin.slim ? 3 : 4;
+        int rax = skin.slim ? 1 : 0;
+
+        // base layers
+        blit(src, dst, 8, 8, 8, 8, 4, 0, s, true);       // head
+        blit(src, dst, 20, 20, 8, 12, 4, 8, s, true);    // body
+        blit(src, dst, 44, 20, aw, 12, rax, 8, s, true); // right arm
+        blit(src, dst, 36, 52, aw, 12, 12, 8, s, true);  // left arm
+        blit(src, dst, 4, 20, 4, 12, 4, 20, s, true);    // right leg
+        blit(src, dst, 20, 52, 4, 12, 8, 20, s, true);   // left leg
+        // overlay layers
+        blit(src, dst, 40, 8, 8, 8, 4, 0, s, false);
+        blit(src, dst, 20, 36, 8, 12, 4, 8, s, false);
+        blit(src, dst, 44, 36, aw, 12, rax, 8, s, false);
+        blit(src, dst, 52, 52, aw, 12, 12, 8, s, false);
+        blit(src, dst, 4, 36, 4, 12, 4, 20, s, false);
+        blit(src, dst, 4, 52, 4, 12, 8, 20, s, false);
+        return out;
+    }
+
+    private static void blit(PixelReader src, PixelWriter dst,
+                             int sx, int sy, int w, int h,
+                             int dx, int dy, int s, boolean opaque) {
+        for (int j = 0; j < h; j++)
+            for (int i = 0; i < w; i++) {
+                int argb = src.getArgb(sx + i, sy + j);
+                if (opaque) argb |= 0xFF000000;
+                else if ((argb >>> 24) == 0) continue;
+                for (int ky = 0; ky < s; ky++)
+                    for (int kx = 0; kx < s; kx++)
+                        dst.setArgb((dx + i) * s + kx, (dy + j) * s + ky, argb);
+            }
+    }
+}

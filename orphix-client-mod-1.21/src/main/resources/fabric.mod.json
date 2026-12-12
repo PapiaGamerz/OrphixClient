@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "orphix",
+  "version": "${version}",
+  "name": "ORPHIX Client",
+  "description": "ORPHIX Client: branded loading screen and main menu, ORPHIX Settings, FPS Boost presets, smooth zoom, HUD and ORPHIX cosmetics.",
+  "authors": ["ORPHIX"],
+  "contact": { "homepage": "https://orphix.gg" },
+  "license": "All-Rights-Reserved",
+  "icon": "assets/orphix/icon.png",
+  "environment": "client",
+  "entrypoints": { "client": ["com.orphix.client.OrphixClient"] },
+  "mixins": ["orphix.mixins.json"],
+  "depends": {
+    "fabricloader": "${loader}",
+    "fabric-api": "*",
+    "minecraft": "${mc}",
+    "java": "${java}"
+  }
+}

@@ -1,0 +1,434 @@
+package com.papia.ui.pages;
+
+import com.papia.model.SavedAccount;
+import com.papia.services.OrphixServices;
+import com.papia.ui.*;
+import com.papia.util.LauncherConfig;
+import javafx.application.Platform;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.geometry.Rectangle2D;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.layout.*;
+import javafx.stage.FileChooser;
+
+import java.io.File;
+
+/** Skin (3D preview, custom PNG) and ORPHIX cosmetics: Discord-linked free ORPHIX cape. */
+public class LooksPage extends BasePage {
+
+    private static final String CARD = "-fx-background-color: #16161c; -fx-background-radius: 14;" +
+                                       "-fx-border-color: #26262e; -fx-border-radius: 14;";
+
+    private SkinViewer viewer;
+    private StackPane viewerBox;
+    private Label viewerHint, skinStatus, accountLabel;
+    private Button applyBtn, resetBtn;
+    private SkinTools.Skin pending;
+    private File pendingFile;
+    private VBox capeCard;
+    private int capeToken;
+
+    public LooksPage(MainWindow mw) { super(mw); }
+
+    @Override
+    public Region build() {
+        VBox head = new VBox(2, pageTitle("Looks"), pageSub("Your skin and ORPHIX cosmetics"));
+
+        // ── 3D preview ───────────────────────────────────────────────────
+        viewer = new SkinViewer();
+        viewerHint = new Label("No custom skin yet. Choose a PNG to preview it here.");
+        viewerHint.setWrapText(true);
+        viewerHint.setMaxWidth(260);
+        viewerHint.setStyle("-fx-text-fill: #8b8b9a; -fx-font-size: 12px;");
+        viewerHint.setMouseTransparent(true);
+        viewerBox = new StackPane(viewer, viewerHint);
+        viewerBox.setPrefSize(360, 460);
+        viewerBox.setMinWidth(320);
+        viewerBox.setStyle(CARD + "-fx-background-color: radial-gradient(center 50% 45%, radius 60%, #2a1a0a, #16161c);");
+        accountLabel = new Label();
+        accountLabel.setStyle("-fx-text-fill: white; -fx-font-size: 15px; -fx-font-weight: bold;");
+        Label drag = new Label("Drag to rotate");
+        drag.setStyle("-fx-text-fill: #6b6b78; -fx-font-size: 11px;");
+        StackPane.setAlignment(accountLabel, Pos.TOP_LEFT);
+        StackPane.setMargin(accountLabel, new Insets(14, 16, 0, 16));
+        StackPane.setAlignment(drag, Pos.BOTTOM_CENTER);
+        StackPane.setMargin(drag, new Insets(0, 0, 12, 0));
+        viewerBox.getChildren().addAll(accountLabel, drag);
+
+        // ── skin card ────────────────────────────────────────────────────
+        Label skinTitle = new Label("Skin");
+        skinTitle.setStyle("-fx-text-fill: white; -fx-font-size: 16px; -fx-font-weight: bold;");
+        Label skinSub = new Label("Preview any Minecraft skin PNG (64×64 or classic 64×32) in 3D. In game, Microsoft "
+            + "accounts use the skin set on minecraft.net.");
+        skinSub.setWrapText(true);
+        skinSub.setStyle("-fx-text-fill: #8b8b9a; -fx-font-size: 12px;");
+        Button choose = primaryBtn("Choose PNG…");
+        choose.setOnAction(e -> chooseSkin());
+        applyBtn = ghostBtn("Apply");
+        applyBtn.setDisable(true);
+        applyBtn.setOnAction(e -> applySkin());
+        resetBtn = ghostBtn("Reset");
+        resetBtn.setOnAction(e -> resetSkin());
+        Button web = ghostBtn("Edit on minecraft.net");
+        web.setOnAction(e -> LauncherConfig.openUrl(LauncherConfig.SKIN_EDIT_URL));
+        skinStatus = new Label();
+        skinStatus.setWrapText(true);
+        skinStatus.setStyle("-fx-font-size: 12px;");
+        FlowPane skinBtns = new FlowPane(8, 8, choose, applyBtn, resetBtn, web);
+        VBox skinCard = new VBox(10, skinTitle, skinSub, skinBtns, skinStatus);
+        skinCard.setPadding(new Insets(18));
+        skinCard.setStyle(CARD);
+
+        // ── cape card ────────────────────────────────────────────────────
+        capeCard = new VBox(12);
+        capeCard.setPadding(new Insets(18));
+        capeCard.setStyle(CARD);
+
+        VBox right = new VBox(16, skinCard, capeCard);
+        HBox.setHgrow(right, Priority.ALWAYS);
+        right.setMinWidth(0);
+
+        HBox body = new HBox(18, viewerBox, right);
+        VBox content = new VBox(20, head, body);
+        content.setPadding(new Insets(28, 32, 32, 32));
+        content.setStyle("-fx-background-color: #111114;");
+        ScrollPane sp = new ScrollPane(content);
+        sp.setFitToWidth(true);
+        sp.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        sp.setStyle("-fx-background: #111114; -fx-background-color: #111114;");
+        root = sp;
+        return root;
+    }
+
+    @Override
+    public void onShow() {
+        refreshSkin();
+        refreshCape();
+    }
+
+    // ── skin ──────────────────────────────────────────────────────────────
+
+    private void refreshSkin() {
+        SavedAccount a = mw.accounts.active();
+        accountLabel.setText(a == null ? "No account" : a.username);
+        pending = null;
+        pendingFile = null;
+        applyBtn.setDisable(true);
+        skinStatus.setText("");
+        resetBtn.setDisable(a == null || !SkinTools.hasSaved(mw, a));
+        viewerHint.setVisible(false);
+        // custom skin -> Microsoft account skin -> Steve (network work off the FX thread)
+        Thread.ofVirtual().start(() -> {
+            SkinTools.Skin skin = SkinTools.resolve(mw, a);
+            javafx.application.Platform.runLater(() -> {
+                if (pending != null) return;          // the user already picked a new file
+                if (skin != null) viewer.setSkin(skin);
+                else { viewer.clear(); viewerHint.setVisible(true); }
+            });
+        });
+    }
+
+    private void chooseSkin() {
+        if (mw.accounts.active() == null) { mw.requestAddAccount(); return; }
+        FileChooser fc = new FileChooser();
+        fc.setTitle("Choose a Minecraft skin (PNG)");
+        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("PNG skin", "*.png"));
+        File f = fc.showOpenDialog(mw.stage);
+        if (f == null) return;
+        try {
+            SkinTools.Skin s = SkinTools.read(f);
+            pending = s;
+            pendingFile = f;
+            viewer.setSkin(s);
+            viewerHint.setVisible(false);
+            applyBtn.setDisable(false);
+            setSkinStatus("Valid skin ✓ (" + (s.slim ? "slim / Alex" : "classic / Steve") + " arms). Press Apply to keep it.", true);
+        } catch (Exception ex) {
+            pending = null;
+            pendingFile = null;
+            applyBtn.setDisable(true);
+            setSkinStatus(ex.getMessage(), false);
+        }
+    }
+
+    private void applySkin() {
+        SavedAccount a = mw.accounts.active();
+        if (a == null || pendingFile == null) return;
+        if (!a.isMicrosoft()) {
+            try {
+                SkinTools.save(mw, a, pendingFile);
+                mw.notifyAccountChanged();
+                refreshSkin();
+                setSkinStatus("Skin applied in ORPHIX.", true);
+            } catch (Exception ex) {
+                setSkinStatus("Could not apply: " + ex.getMessage(), false);
+            }
+            return;
+        }
+        // Microsoft account: upload to the account so it shows in game and to everyone
+        File file = pendingFile;
+        boolean slim = pending != null && pending.slim;
+        applyBtn.setDisable(true);
+        setSkinStatus("Uploading skin to your Microsoft account...", true);
+        Thread.ofVirtual().start(() -> {
+            try {
+                SavedAccount fresh = mw.accounts.ensureFresh(a);
+                com.papia.manager.OfficialAuth.uploadSkin(fresh.accessToken, file.toPath(), slim);
+                SkinTools.reset(mw, a);   // the account skin is now the source of truth
+                javafx.application.Platform.runLater(() -> {
+                    mw.notifyAccountChanged();
+                    pending = null;
+                    pendingFile = null;
+                    refreshSkin();
+                    setSkinStatus("Skin uploaded ✓  It shows in game and to other players.", true);
+                });
+            } catch (Exception ex) {
+                javafx.application.Platform.runLater(() -> {
+                    applyBtn.setDisable(false);
+                    setSkinStatus("Upload failed: " + ex.getMessage(), false);
+                });
+            }
+        });
+    }
+
+    private void resetSkin() {
+        SavedAccount a = mw.accounts.active();
+        if (a == null) return;
+        try {
+            SkinTools.reset(mw, a);
+            mw.notifyAccountChanged();
+            refreshSkin();
+            setSkinStatus("Skin reset.", true);
+        } catch (Exception ex) {
+            setSkinStatus("Could not reset: " + ex.getMessage(), false);
+        }
+    }
+
+    private void setSkinStatus(String text, boolean ok) {
+        skinStatus.setText(text);
+        skinStatus.setStyle("-fx-font-size: 12px; -fx-text-fill: " + (ok ? "#4ade80" : "#ff6b6b") + ";");
+    }
+
+    // ── cape ──────────────────────────────────────────────────────────────
+
+    private void refreshCape() {
+        capeCard.getChildren().setAll(cardTitle("ORPHIX Cape"),
+            muted("A free, original ORPHIX cosmetic for members of the ORPHIX Discord. "
+                + "It is shown in ORPHIX Client only — it is not a Mojang cape."));
+        OrphixServices s = mw.services;
+        if (!s.configured()) {
+            capeCard.getChildren().add(notice("Online features are not set up in this launcher build. "
+                + "Add the ORPHIX backend address in Settings → ORPHIX services."));
+            Button join = primaryBtn("Join ORPHIX Discord");
+            join.setOnAction(e -> LauncherConfig.openUrl(LauncherConfig.DISCORD_URL));
+            capeCard.getChildren().add(join);
+            return;
+        }
+        if (!s.linked()) {
+            Button connect = primaryBtn("Connect Discord");
+            connect.setOnAction(e -> DiscordConnect.start(mw, this::refreshCape));
+            capeCard.getChildren().addAll(steps(false, false, false, false), connect);
+            return;
+        }
+        Label loading = muted("Loading your ORPHIX account...");
+        capeCard.getChildren().add(loading);
+        int token = ++capeToken;
+        Thread.ofVirtual().start(() -> {
+            try {
+                OrphixServices.Me me = s.me();
+                // Re-check Discord membership live: joining the server unlocks and equips the cape
+                if (!me.member()) {
+                    try { if (s.refreshMembership()) me = s.me(); } catch (Exception ignored) { }
+                }
+                OrphixServices.Me shown = me;
+                Platform.runLater(() -> { if (token == capeToken) renderLinked(shown); });
+            } catch (Exception ex) {
+                Platform.runLater(() -> {
+                    if (token != capeToken) return;
+                    capeCard.getChildren().remove(loading);
+                    capeCard.getChildren().add(notice(ex.getMessage()));
+                    if (!s.linked()) {
+                        Button connect = primaryBtn("Connect Discord");
+                        connect.setOnAction(e -> DiscordConnect.start(mw, this::refreshCape));
+                        capeCard.getChildren().add(connect);
+                    }
+                });
+            }
+        });
+    }
+
+    private volatile boolean watching;
+
+    /** After "Join" is clicked: checks membership every 10 s for 5 minutes, then shows the cape. */
+    private void watchForMembership() {
+        if (watching) return;
+        watching = true;
+        Thread.ofVirtual().start(() -> {
+            try {
+                for (int i = 0; i < 30; i++) {
+                    Thread.sleep(10_000);
+                    boolean member;
+                    try { member = mw.services.refreshMembership(); } catch (Exception e) { continue; }
+                    if (member) {
+                        Platform.runLater(() -> {
+                            mw.overlay.toast("Welcome to ORPHIX! Your ORPHIX Cape is unlocked and equipped.", false);
+                            refreshCape();
+                        });
+                        return;
+                    }
+                }
+            } catch (InterruptedException ignored) {
+            } finally {
+                watching = false;
+            }
+        });
+    }
+
+    private void renderLinked(OrphixServices.Me me) {
+        OrphixServices.Cape cape = me.capes().stream()
+            .filter(c -> "orphix_founder".equals(c.id())).findFirst()
+            .orElse(me.capes().isEmpty() ? null : me.capes().get(0));
+        boolean owned = cape != null && cape.owned();
+        boolean equipped = cape != null && cape.id().equals(me.equipped());
+
+        Label who = new Label("Discord: " + me.discordName());
+        who.setStyle("-fx-text-fill: #c8c8d0; -fx-font-size: 12px;");
+        Button disconnect = ghostBtn("Disconnect");
+        disconnect.setOnAction(e -> mw.overlay.confirm("Disconnect Discord",
+            "Sign out of ORPHIX services on this PC? Your cape stays in your account.", "Disconnect", false,
+            () -> Thread.ofVirtual().start(() -> { mw.services.logout(); Platform.runLater(this::refreshCape); })));
+        HBox account = new HBox(10, who, hSpacer(), disconnect);
+        account.setAlignment(Pos.CENTER_LEFT);
+
+        HBox preview = new HBox(18, capePreview(cape), steps(true, me.member(), owned, equipped));
+        preview.setAlignment(Pos.CENTER_LEFT);
+
+        FlowPane actions = new FlowPane(8, 8);
+        if (!me.member()) {
+            Button join = primaryBtn("Join ORPHIX Discord");
+            String invite = me.inviteUrl() == null || me.inviteUrl().isBlank() ? LauncherConfig.DISCORD_URL : me.inviteUrl();
+            join.setOnAction(e -> { LauncherConfig.openUrl(invite); watchForMembership(); });
+            Button check = ghostBtn("I've joined — check again");
+            check.setOnAction(e -> run(check, () -> {
+                boolean member = mw.services.refreshMembership();
+                Platform.runLater(() -> {
+                    if (!member) mw.overlay.toast("Not a member of the ORPHIX Discord yet.", true);
+                    else mw.overlay.toast("Welcome to ORPHIX! Your ORPHIX Cape is unlocked and equipped.", false);
+                    refreshCape();
+                });
+            }));
+            actions.getChildren().addAll(join, check);
+        } else if (!owned && cape != null) {
+            Button claim = primaryBtn("Claim free cape");
+            claim.setOnAction(e -> run(claim, () -> {
+                mw.services.claimCape(cape.id());
+                mw.services.equipCape(cape.id());
+                Platform.runLater(() -> { mw.overlay.toast("ORPHIX Cape unlocked and equipped!", false); refreshCape(); });
+            }));
+            actions.getChildren().add(claim);
+        } else if (owned) {
+            Button equip = equipped ? ghostBtn("Unequip") : primaryBtn("Equip");
+            equip.setOnAction(e -> run(equip, () -> {
+                mw.services.equipCape(equipped ? null : cape.id());
+                Platform.runLater(this::refreshCape);
+            }));
+            actions.getChildren().add(equip);
+        }
+
+        Label mc = muted(me.minecraftVerified()
+            ? "Visible to other ORPHIX players as " + me.minecraftName() + "."
+            : "Only you will see it until you link your Microsoft Minecraft account.");
+        Button verify = ghostBtn(me.minecraftVerified() ? "Re-link Minecraft account" : "Show cape to other players");
+        verify.setOnAction(e -> run(verify, () -> {
+            mw.services.verifyMinecraft(mw.accounts.active());
+            Platform.runLater(() -> { mw.overlay.toast("Minecraft account linked", false); refreshCape(); });
+        }));
+        if (owned) actions.getChildren().add(verify);
+
+        capeCard.getChildren().setAll(cardTitle("ORPHIX Cape"), account, preview, actions);
+        if (owned) capeCard.getChildren().add(mc);
+    }
+
+    /** Runs a network action off the FX thread with the button disabled; errors become toasts. */
+    private void run(Button b, ThrowingRunnable r) {
+        b.setDisable(true);
+        Thread.ofVirtual().start(() -> {
+            try { r.run(); }
+            catch (Exception ex) { Platform.runLater(() -> mw.overlay.toast(ex.getMessage(), true)); }
+            finally { Platform.runLater(() -> b.setDisable(false)); }
+        });
+    }
+
+    private interface ThrowingRunnable { void run() throws Exception; }
+
+    private Node capePreview(OrphixServices.Cape cape) {
+        StackPane box = new StackPane();
+        box.setMinSize(110, 150);
+        box.setMaxSize(110, 150);
+        box.setStyle("-fx-background-color: #111114; -fx-background-radius: 12; -fx-border-color: #2a2a30; -fx-border-radius: 12;");
+        if (cape != null && cape.textureUrl() != null) {
+            // back face of the cape texture: x 12..22, y 1..17 on a 64x32 sheet
+            Image tex = new Image(cape.textureUrl(), true);
+            ImageView iv = new ImageView(tex);
+            iv.setSmooth(false);
+            iv.setFitWidth(70);
+            iv.setFitHeight(112);
+            tex.progressProperty().addListener((o, a, b) -> {
+                if (b.doubleValue() >= 1 && tex.getWidth() > 0) {
+                    double k = tex.getWidth() / 64.0;
+                    iv.setViewport(new Rectangle2D(12 * k, 1 * k, 10 * k, 16 * k));
+                }
+            });
+            box.getChildren().add(iv);
+        }
+        return box;
+    }
+
+    private VBox steps(boolean linked, boolean member, boolean owned, boolean equipped) {
+        return new VBox(8,
+            step("1", "Connect Discord", linked),
+            step("2", "Join the ORPHIX Discord server", member),
+            step("3", "Claim your free ORPHIX Cape", owned),
+            step("4", "Equipped in ORPHIX Client", equipped));
+    }
+
+    private HBox step(String n, String text, boolean done) {
+        Label dot = new Label(done ? "✓" : n);
+        dot.setMinSize(22, 22);
+        dot.setAlignment(Pos.CENTER);
+        dot.setStyle(done
+            ? "-fx-background-color: #f97316; -fx-text-fill: #1a0800; -fx-background-radius: 11; -fx-font-weight: bold; -fx-font-size: 11px;"
+            : "-fx-border-color: #3a3a44; -fx-border-radius: 11; -fx-text-fill: #8b8b9a; -fx-font-size: 11px;");
+        Label l = new Label(text);
+        l.setStyle("-fx-text-fill: " + (done ? "#e8e8ec" : "#8b8b9a") + "; -fx-font-size: 12px;");
+        HBox row = new HBox(10, dot, l);
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
+    }
+
+    private Label cardTitle(String t) {
+        Label l = new Label(t);
+        l.setStyle("-fx-text-fill: white; -fx-font-size: 16px; -fx-font-weight: bold;");
+        return l;
+    }
+
+    private Label muted(String t) {
+        Label l = new Label(t);
+        l.setWrapText(true);
+        l.setStyle("-fx-text-fill: #8b8b9a; -fx-font-size: 12px;");
+        return l;
+    }
+
+    private Label notice(String t) {
+        Label l = muted(t);
+        l.setStyle("-fx-text-fill: #fbbf24; -fx-font-size: 12px; -fx-background-color: rgba(251,191,36,.07);" +
+                   "-fx-background-radius: 8; -fx-padding: 10 12;");
+        return l;
+    }
+}

@@ -1,0 +1,176 @@
+package com.papia.manager;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.papia.util.LauncherConfig;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.util.HexFormat;
+import java.util.function.Consumer;
+
+/**
+ * Launcher self-update from GitHub Releases (LauncherConfig.UPDATE_REPO).
+ *
+ * A release is used when its tag (e.g. "v2.0.1") is newer than LauncherConfig.VERSION and it has
+ * a Windows asset named "ORPHIX-Launcher-<version>-windows.zip" (the folder built by
+ * scripts/package-windows.ps1). When the release also has "<asset>.sha256", the download is
+ * checked against it. Installing replaces the app folder after the launcher exits, then
+ * starts it again. Only the packaged app (ORPHIX Launcher.exe) can install updates.
+ */
+public final class Updater {
+
+    public record Release(String version, String notes, String pageUrl, String zipUrl, String shaUrl, long size) {}
+
+    private static final HttpClient HTTP = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(10))
+        .followRedirects(HttpClient.Redirect.NORMAL)
+        .build();
+
+    private Updater() {}
+
+    /** Path of the running "ORPHIX Launcher.exe", or null when not started from the packaged app. */
+    public static Path appExe() {
+        String p = System.getProperty("jpackage.app-path");
+        return p == null || p.isBlank() ? null : Path.of(p);
+    }
+
+    public static boolean canSelfUpdate() { return appExe() != null; }
+
+    /** Newest release if it is newer than this launcher, else null. Network call: not on the FX thread. */
+    public static Release check() throws IOException, InterruptedException {
+        String repo = LauncherConfig.UPDATE_REPO;
+        if (repo == null || repo.isBlank()) return null;
+        HttpRequest req = HttpRequest.newBuilder(URI.create("https://api.github.com/repos/" + repo + "/releases/latest"))
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "ORPHIX-Launcher/" + LauncherConfig.VERSION)
+            .timeout(Duration.ofSeconds(15)).GET().build();
+        HttpResponse<String> res = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
+        if (res.statusCode() == 404) return null;                    // no release published yet
+        if (res.statusCode() != 200) throw new IOException("GitHub answered HTTP " + res.statusCode());
+        JsonObject o = JsonParser.parseString(res.body()).getAsJsonObject();
+        if (o.has("draft") && o.get("draft").getAsBoolean()) return null;
+        if (o.has("prerelease") && o.get("prerelease").getAsBoolean()) return null;
+        String version = o.get("tag_name").getAsString().replaceFirst("^[vV]", "");
+        if (compare(version, LauncherConfig.VERSION) <= 0) return null;
+
+        String zipName = "ORPHIX-Launcher-" + version + "-windows.zip";
+        String zipUrl = null, shaUrl = null;
+        long size = 0;
+        for (JsonElement el : o.getAsJsonArray("assets")) {
+            JsonObject a = el.getAsJsonObject();
+            String name = a.get("name").getAsString();
+            if (name.equalsIgnoreCase(zipName)) {
+                zipUrl = a.get("browser_download_url").getAsString();
+                size = a.get("size").getAsLong();
+            } else if (name.equalsIgnoreCase(zipName + ".sha256")) {
+                shaUrl = a.get("browser_download_url").getAsString();
+            }
+        }
+        String notes = o.has("body") && !o.get("body").isJsonNull() ? o.get("body").getAsString() : "";
+        return new Release(version, notes, o.get("html_url").getAsString(), zipUrl, shaUrl, size);
+    }
+
+    /** Compares dotted versions numerically ("2.0.10" > "2.0.9"). */
+    public static int compare(String a, String b) {
+        String[] x = a.split("[.\\-+]"), y = b.split("[.\\-+]");
+        for (int i = 0; i < Math.max(x.length, y.length); i++) {
+            int p = i < x.length ? num(x[i]) : 0, q = i < y.length ? num(y[i]) : 0;
+            if (p != q) return Integer.compare(p, q);
+        }
+        return 0;
+    }
+
+    private static int num(String s) {
+        try { return Integer.parseInt(s.replaceAll("\\D", "")); } catch (NumberFormatException e) { return 0; }
+    }
+
+    /**
+     * Downloads the release, verifies it, and starts a helper that installs it once this process
+     * exits and then reopens the launcher. The caller must exit the launcher afterwards.
+     */
+    public static void downloadAndStage(Release r, Path workDir, Consumer<String> status) throws Exception {
+        Path exe = appExe();
+        if (exe == null) throw new IOException("Updates install only in the ORPHIX Launcher app (.exe).");
+        if (r.zipUrl() == null) throw new IOException("This release has no Windows download yet.");
+        Path appDir = exe.getParent();
+        Files.createDirectories(workDir);
+        Path zip = workDir.resolve("ORPHIX-Launcher-" + r.version() + "-windows.zip");
+        Path part = workDir.resolve(zip.getFileName() + ".part");
+
+        HttpRequest req = HttpRequest.newBuilder(URI.create(r.zipUrl()))
+            .header("User-Agent", "ORPHIX-Launcher/" + LauncherConfig.VERSION).GET().build();
+        HttpResponse<InputStream> res = HTTP.send(req, HttpResponse.BodyHandlers.ofInputStream());
+        if (res.statusCode() != 200) throw new IOException("Download failed (HTTP " + res.statusCode() + ")");
+        MessageDigest sha = MessageDigest.getInstance("SHA-256");
+        long total = r.size() > 0 ? r.size() : res.headers().firstValueAsLong("Content-Length").orElse(-1);
+        try (InputStream in = res.body(); var out = Files.newOutputStream(part)) {
+            byte[] buf = new byte[64 * 1024];
+            long done = 0; int n, lastPct = -1;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                sha.update(buf, 0, n);
+                done += n;
+                if (total > 0) {
+                    int pct = (int) (done * 100 / total);
+                    if (pct != lastPct) { lastPct = pct; status.accept("Downloading update... " + pct + "%"); }
+                }
+            }
+            if (total > 0 && done != total) throw new IOException("The download was incomplete. Try again.");
+        }
+        String got = HexFormat.of().formatHex(sha.digest());
+        if (r.shaUrl() != null) {
+            String expected = HTTP.send(HttpRequest.newBuilder(URI.create(r.shaUrl()))
+                    .header("User-Agent", "ORPHIX-Launcher").GET().build(), HttpResponse.BodyHandlers.ofString())
+                .body().trim().split("\\s+")[0].toLowerCase();
+            if (!expected.equals(got)) {
+                Files.deleteIfExists(part);
+                throw new IOException("The update file failed its checksum. Nothing was changed.");
+            }
+        }
+        Files.move(part, zip, StandardCopyOption.REPLACE_EXISTING);
+
+        // The helper waits for this launcher to close, swaps the app folder, and reopens it.
+        status.accept("Installing update...");
+        Path script = workDir.resolve("apply-update.ps1");
+        String ps = """
+            $ErrorActionPreference = 'Stop'
+            $pidToWait = %d
+            $zip = '%s'
+            $app = '%s'
+            $exe = '%s'
+            $log = Join-Path (Split-Path $zip) 'update.log'
+            try {
+              try { Wait-Process -Id $pidToWait -Timeout 60 } catch {}
+              $tmp = Join-Path (Split-Path $zip) 'staged'
+              if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+              Expand-Archive -Path $zip -DestinationPath $tmp -Force
+              $src = Get-ChildItem $tmp -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'ORPHIX Launcher.exe') } | Select-Object -First 1
+              if (-not $src) { if (Test-Path (Join-Path $tmp 'ORPHIX Launcher.exe')) { $src = Get-Item $tmp } else { throw 'ORPHIX Launcher.exe not found in the update' } }
+              robocopy $src.FullName $app /MIR /XF orphix-installed.marker *.jsa /R:3 /W:1 /NFL /NDL /NJH /NJS | Out-Null
+              if ($LASTEXITCODE -ge 8) { throw "copy failed ($LASTEXITCODE)" }
+              Remove-Item $tmp -Recurse -Force
+              Remove-Item $zip -Force
+              "updated $(Get-Date)" | Out-File $log
+            } catch { "update failed: $_" | Out-File $log }
+            Start-Process -FilePath $exe
+            """.formatted(ProcessHandle.current().pid(), q(zip), q(appDir), q(exe));
+        Files.writeString(script, ps, StandardCharsets.UTF_8);
+        new ProcessBuilder("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+            "-WindowStyle", "Hidden", "-File", script.toString())
+            .redirectErrorStream(true).redirectOutput(workDir.resolve("update-helper.log").toFile()).start();
+    }
+
+    private static String q(Path p) { return p.toAbsolutePath().toString().replace("'", "''"); }
+}

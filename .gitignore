@@ -1,0 +1,12 @@
+target/
+dist/
+build/
+.gradle/
+*.class
+*.log
+.idea/
+.vscode/
+*.iml
+# never commit secrets
+.env
+*.db

@@ -1,0 +1,47 @@
+# Push a tag like v2.0.1 (matching pom.xml + LauncherConfig.VERSION) to publish a release.
+# Installed launchers find it through the GitHub Releases API and update themselves.
+name: Release ORPHIX Launcher
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Check tag matches version
+        shell: pwsh
+        run: |
+          [xml]$pom = Get-Content pom.xml
+          if ("v$($pom.project.version)" -ne "${{ github.ref_name }}") {
+            throw "Tag ${{ github.ref_name }} does not match pom.xml version $($pom.project.version)"
+          }
+
+      - name: Build app and zip
+        shell: pwsh
+        run: ./scripts/package-windows.ps1 -Out dist
+
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart('v')
+          gh release create "${{ github.ref_name }}" `
+            "dist/ORPHIX-Launcher-$v-windows.zip" `
+            "dist/ORPHIX-Launcher-$v-windows.zip.sha256" `
+            "dist/ORPHIX-Launcher-Setup.exe" `
+            "dist/ORPHIX-Client-Setup.exe" `
+            --title "ORPHIX Launcher $v" --generate-notes

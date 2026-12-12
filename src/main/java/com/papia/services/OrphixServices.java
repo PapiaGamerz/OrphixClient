@@ -1,0 +1,257 @@
+package com.papia.services;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.papia.manager.ProfileManager;
+import com.papia.model.SavedAccount;
+import com.papia.model.Settings;
+import com.papia.util.LauncherConfig;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Client for the ORPHIX backend: Discord linking, cape entitlement and friends.
+ * Secrets (Discord client secret / bot token) live only on the backend; the launcher
+ * stores an opaque ORPHIX session token and never displays it.
+ */
+public class OrphixServices {
+
+    public record Me(String discordId, String discordName, String avatarUrl, boolean member,
+                     String inviteUrl, List<Cape> capes, String equipped,
+                     String minecraftName, boolean minecraftVerified) {}
+
+    public record Cape(String id, String name, boolean owned, String textureUrl) {}
+
+    public record Friend(String id, String name, String avatarUrl, boolean online,
+                         String status, String activity) {}
+
+    public record Friends(List<Friend> friends, List<Friend> incoming, List<Friend> outgoing) {}
+
+    public record LinkStart(String linkId, String url) {}
+
+    public static final class ServiceException extends IOException {
+        public final int status;
+        ServiceException(int status, String msg) { super(msg); this.status = status; }
+    }
+
+    private final Settings settings;
+    private final ProfileManager pm;
+    private final HttpClient http = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(10))
+        .followRedirects(HttpClient.Redirect.NORMAL)
+        .build();
+
+    public OrphixServices(Settings settings, ProfileManager pm) {
+        this.settings = settings;
+        this.pm = pm;
+    }
+
+    /** The backend base URL, or "" when online features are not set up. */
+    public String baseUrl() {
+        String u = System.getProperty("orphix.api");
+        if (u == null || u.isBlank()) u = settings.getServicesUrl();
+        if (u == null || u.isBlank()) u = LauncherConfig.SERVICES_URL;
+        return u == null ? "" : u.replaceAll("/+$", "");
+    }
+
+    public boolean configured() { return !baseUrl().isBlank(); }
+
+    public boolean linked() { return configured() && !settings.getOrphixSession().isBlank(); }
+
+    // ── Discord linking ───────────────────────────────────────────────────
+
+    public LinkStart startLink() throws IOException {
+        JsonObject o = call("POST", "/v1/link/start", new JsonObject(), false).getAsJsonObject();
+        return new LinkStart(o.get("linkId").getAsString(), o.get("url").getAsString());
+    }
+
+    /** Returns true once the browser sign-in finished (the session is then stored). */
+    public boolean pollLink(String linkId) throws IOException {
+        JsonObject body = new JsonObject();
+        body.addProperty("linkId", linkId);
+        JsonObject o = call("POST", "/v1/link/poll", body, false).getAsJsonObject();
+        String status = o.get("status").getAsString();
+        if ("expired".equals(status)) throw new ServiceException(410, "The sign-in link expired. Try again.");
+        if (!"done".equals(status)) return false;
+        settings.setOrphixSession(o.get("token").getAsString());
+        save();
+        return true;
+    }
+
+    public void logout() {
+        try { if (linked()) call("POST", "/v1/logout", new JsonObject(), true); } catch (Exception ignored) {}
+        settings.setOrphixSession("");
+        save();
+    }
+
+    // ── profile / capes ───────────────────────────────────────────────────
+
+    public Me me() throws IOException {
+        JsonObject o = call("GET", "/v1/me", null, true).getAsJsonObject();
+        JsonObject d = o.getAsJsonObject("discord");
+        List<Cape> capes = new ArrayList<>();
+        for (JsonElement e : o.getAsJsonArray("capes")) {
+            JsonObject c = e.getAsJsonObject();
+            capes.add(new Cape(c.get("id").getAsString(), c.get("name").getAsString(),
+                c.get("owned").getAsBoolean(), absolute(str(c, "textureUrl"))));
+        }
+        JsonObject mc = o.has("minecraft") && o.get("minecraft").isJsonObject() ? o.getAsJsonObject("minecraft") : null;
+        return new Me(str(d, "id"), str(d, "username"), str(d, "avatarUrl"), o.get("member").getAsBoolean(),
+            str(o, "inviteUrl"), capes, str(o, "equipped"),
+            mc == null ? null : str(mc, "name"), mc != null && mc.get("verified").getAsBoolean());
+    }
+
+    public boolean refreshMembership() throws IOException {
+        return call("POST", "/v1/me/member/refresh", new JsonObject(), true)
+            .getAsJsonObject().get("member").getAsBoolean();
+    }
+
+    public void claimCape(String capeId) throws IOException {
+        JsonObject b = new JsonObject();
+        b.addProperty("cape", capeId);
+        call("POST", "/v1/me/capes/claim", b, true);
+    }
+
+    /** capeId null = no cape. */
+    public void equipCape(String capeId) throws IOException {
+        JsonObject b = new JsonObject();
+        if (capeId == null) b.add("cape", com.google.gson.JsonNull.INSTANCE); else b.addProperty("cape", capeId);
+        call("POST", "/v1/me/capes/equip", b, true);
+    }
+
+    /**
+     * Proves ownership of a Microsoft Minecraft account with the standard Mojang
+     * join / hasJoined handshake: the Minecraft access token is only sent to Mojang.
+     */
+    public void verifyMinecraft(SavedAccount acct) throws IOException {
+        if (acct == null || !acct.isMicrosoft() || !acct.isSessionValid())
+            throw new ServiceException(400, "Sign in with a Microsoft account to show your cape to other players.");
+        String serverId = call("POST", "/v1/me/minecraft/challenge", new JsonObject(), true)
+            .getAsJsonObject().get("serverId").getAsString();
+
+        JsonObject join = new JsonObject();
+        join.addProperty("accessToken", acct.accessToken);
+        join.addProperty("selectedProfile", acct.uuid.replace("-", ""));
+        join.addProperty("serverId", serverId);
+        try {
+            HttpResponse<String> r = http.send(HttpRequest.newBuilder()
+                    .uri(URI.create("https://sessionserver.mojang.com/session/minecraft/join"))
+                    .header("Content-Type", "application/json")
+                    .timeout(Duration.ofSeconds(15))
+                    .POST(HttpRequest.BodyPublishers.ofString(join.toString())).build(),
+                HttpResponse.BodyHandlers.ofString());
+            if (r.statusCode() != 204 && r.statusCode() != 200)
+                throw new ServiceException(r.statusCode(), "Mojang rejected the session. Sign in again.");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted", e);
+        }
+
+        JsonObject b = new JsonObject();
+        b.addProperty("username", acct.username);
+        b.addProperty("serverId", serverId);
+        call("POST", "/v1/me/minecraft/verify", b, true);
+    }
+
+    // ── friends ───────────────────────────────────────────────────────────
+
+    public Friends friends() throws IOException {
+        JsonObject o = call("GET", "/v1/friends", null, true).getAsJsonObject();
+        return new Friends(friendList(o.getAsJsonArray("friends")),
+            friendList(o.getAsJsonArray("incoming")), friendList(o.getAsJsonArray("outgoing")));
+    }
+
+    public void requestFriend(String username) throws IOException {
+        JsonObject b = new JsonObject();
+        b.addProperty("username", username);
+        call("POST", "/v1/friends/request", b, true);
+    }
+
+    public void acceptFriend(String id) throws IOException { call("POST", "/v1/friends/" + id + "/accept", new JsonObject(), true); }
+    public void rejectFriend(String id) throws IOException { call("POST", "/v1/friends/" + id + "/reject", new JsonObject(), true); }
+    public void removeFriend(String id) throws IOException { call("DELETE", "/v1/friends/" + id, null, true); }
+
+    /** Heartbeat so friends see you online; respects the privacy setting. */
+    public void presence(String activity) throws IOException {
+        JsonObject b = new JsonObject();
+        b.addProperty("visible", settings.isShowOnlineStatus());
+        if (activity != null) b.addProperty("activity", activity);
+        call("POST", "/v1/me/presence", b, true);
+    }
+
+    private List<Friend> friendList(JsonArray a) {
+        List<Friend> l = new ArrayList<>();
+        if (a == null) return l;
+        for (JsonElement e : a) {
+            JsonObject f = e.getAsJsonObject();
+            l.add(new Friend(str(f, "id"), str(f, "username"), str(f, "avatarUrl"),
+                f.has("online") && f.get("online").getAsBoolean(), str(f, "status"), str(f, "activity")));
+        }
+        return l;
+    }
+
+    // ── transport ─────────────────────────────────────────────────────────
+
+    private JsonElement call(String method, String path, JsonObject body, boolean auth) throws IOException {
+        if (!configured()) throw new ServiceException(0, "ORPHIX online services are not set up for this launcher.");
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(baseUrl() + path))
+            .timeout(Duration.ofSeconds(15))
+            .header("Accept", "application/json")
+            .header("User-Agent", "ORPHIX/" + LauncherConfig.VERSION);
+        if (auth) {
+            if (settings.getOrphixSession().isBlank()) throw new ServiceException(401, "Connect Discord first.");
+            b.header("Authorization", "Bearer " + settings.getOrphixSession());
+        }
+        if (body != null) {
+            b.header("Content-Type", "application/json");
+            b.method(method, HttpRequest.BodyPublishers.ofString(body.toString()));
+        } else {
+            b.method(method, HttpRequest.BodyPublishers.noBody());
+        }
+        HttpResponse<String> r;
+        try {
+            r = http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted", e);
+        } catch (IOException e) {
+            throw new ServiceException(0, "Could not reach ORPHIX services. Check your connection.");
+        }
+        JsonElement json;
+        try { json = r.body().isBlank() ? new JsonObject() : JsonParser.parseString(r.body()); }
+        catch (Exception e) { json = new JsonObject(); }
+        if (r.statusCode() == 401 && auth) {
+            settings.setOrphixSession("");
+            save();
+            throw new ServiceException(401, "Your Discord link expired. Connect Discord again.");
+        }
+        if (r.statusCode() >= 400) {
+            String msg = json.isJsonObject() && json.getAsJsonObject().has("error")
+                ? json.getAsJsonObject().get("error").getAsString() : "ORPHIX services error (HTTP " + r.statusCode() + ")";
+            throw new ServiceException(r.statusCode(), msg);
+        }
+        return json;
+    }
+
+    private String absolute(String url) {
+        if (url == null || url.isBlank() || url.startsWith("http")) return url;
+        return baseUrl() + url;
+    }
+
+    private static String str(JsonObject o, String k) {
+        return o != null && o.has(k) && !o.get(k).isJsonNull() ? o.get(k).getAsString() : null;
+    }
+
+    private void save() {
+        try { pm.saveSettings(settings); } catch (IOException ignored) {}
+    }
+}
