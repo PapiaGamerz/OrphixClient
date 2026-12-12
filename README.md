@@ -1,4 +1,4 @@
-# Papia Client — Minecraft Launcher (Java Edition)
+# Orphix Client — Minecraft Launcher (Java Edition)
 
 A full-featured Minecraft launcher built with **Java 17 + JavaFX**.
 
