@@ -1,3 +1,13 @@
+<p align="center">
+  <img src="docs/images/orphix-logo.png" alt="ORPHIX Client" width="560">
+</p>
+
+<p align="center">
+  <a href="https://github.com/PapiaGamerz/OrphixClient/releases/latest"><b>Download for Windows</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://discord.gg/2SSs3aBMWQ"><b>Discord</b></a>
+</p>
+
 # ORPHIX Client — Minecraft Launcher
 
 ORPHIX is a Minecraft: Java Edition launcher for Windows with its own client mod.
@@ -25,6 +35,20 @@ click **More info → Run anyway**.
 
 **Requirements:** Windows 10 or 11 (64-bit), about 200 MB for ORPHIX plus space for Minecraft,
 and a Minecraft: Java Edition account to play online.
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/images/launcher-home.png" alt="ORPHIX Launcher home" width="840">
+</p>
+
+| Create a profile | Explore mods |
+|---|---|
+| <img src="docs/images/launcher-versions.png" alt="Versions and profile types" width="410"> | <img src="docs/images/launcher-explore.png" alt="Explore Modrinth mods" width="410"> |
+
+| Looks (3D skin preview) | ORPHIX Cape |
+|---|---|
+| <img src="docs/images/launcher-looks.png" alt="Looks page" width="410"> | <img src="docs/images/orphix-cape.png" alt="ORPHIX cape" width="200"> |
 
 ## Features
 
