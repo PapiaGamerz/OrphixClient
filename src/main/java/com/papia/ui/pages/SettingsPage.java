@@ -21,7 +21,7 @@ import java.nio.file.Path;
 public class SettingsPage extends BasePage {
 
     private ComboBox<String> ramMax, ramMin, resolution;
-    private TextField jvmArgs, javaPath, servicesUrl;
+    private TextField jvmArgs, javaPath;
     private Components.Toggle keepOpen, animations, heroArt,
                                showNews, showPartners, showFriends,
                                discordRpc;
@@ -73,8 +73,6 @@ public class SettingsPage extends BasePage {
         }
 
         jvmArgs  = field("-XX:+UseG1GC");
-        servicesUrl = field("https://api.your-orphix-domain.com");
-        servicesUrl.setPrefWidth(300);
         javaPath = field("Auto (bundled runtime)");
 
         Button browse = Components.btn("Browse", "btn-small");
@@ -140,11 +138,6 @@ public class SettingsPage extends BasePage {
                     "version, and play time",
                     discordRpc)),
 
-            section("ORPHIX services",
-                row("Backend address",
-                    "Enables Connect Discord, the free ORPHIX cape and friends (see orphix-backend)",
-                    servicesUrl)),
-
             section("Minecraft",
                 row("Resolution",
                     "Game window size at launch (e.g. 1280x720)",
@@ -199,7 +192,7 @@ public class SettingsPage extends BasePage {
                 animations, heroArt, keepOpen, discordRpc))
             t.selectedProperty().addListener((o, a, b) -> commit());
 
-        for (TextField tf : java.util.List.of(jvmArgs, javaPath, servicesUrl)) {
+        for (TextField tf : java.util.List.of(jvmArgs, javaPath)) {
             tf.setOnAction(e -> commit());
             tf.focusedProperty().addListener(
                 (o, a, focused) -> { if (!focused) commit(); });
@@ -245,7 +238,6 @@ public class SettingsPage extends BasePage {
         setCombo(ramMin, s.getRamMin(), "1G");
         jvmArgs.setText(s.getJvmArgs()  == null ? "" : s.getJvmArgs());
         javaPath.setText(s.getJavaPath() == null ? "" : s.getJavaPath());
-        servicesUrl.setText(s.getServicesUrl());
         String res = s.getResolution();
         resolution.setValue(
             res == null || res.isBlank() ? "Default" : res);
@@ -283,12 +275,6 @@ public class SettingsPage extends BasePage {
         if (min != null) s.setRamMin(min);
         s.setJvmArgs(jvmArgs.getText().trim());
         s.setJavaPath(javaPath.getText().trim());
-        String api = servicesUrl.getText().trim();
-        if (!api.isEmpty() && !api.matches("https?://[^\\s]+")) {
-            mw.overlay.toast("The services address must start with https://", true);
-            return;
-        }
-        s.setServicesUrl(api);
         s.setResolution(res.equalsIgnoreCase("Default") ? "" : res);
         s.setKeepOpen(keepOpen.isSelected());
         s.setAnimations(animations.isSelected());

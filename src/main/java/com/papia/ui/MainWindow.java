@@ -186,6 +186,7 @@ public class MainWindow {
         Scene scene = new Scene(host, w, h);
         scene.setFill(Color.web("#111114"));
         Theme.install(scene, pm.getDataRoot());
+        SoundFX.init();
         scene.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ESCAPE) overlay.closeTopmost();
         });
@@ -643,7 +644,7 @@ public class MainWindow {
             node.setCursor(Cursor.HAND);
             node.setOnMouseEntered(e -> { hover = true; paint(); });
             node.setOnMouseExited(e -> { hover = false; paint(); });
-            node.setOnMouseClicked(e -> switchPage(id));
+            node.setOnMouseClicked(e -> { SoundFX.click(); switchPage(id); });
             Anim.press(node);
             paint();
         }

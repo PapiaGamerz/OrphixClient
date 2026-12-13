@@ -6,6 +6,7 @@ import com.papia.manager.PartnerRegistry;
 import com.papia.model.Profile;
 import com.papia.model.SavedAccount;
 import com.papia.ui.*;
+import com.papia.ui.SoundFX;
 import com.papia.util.DiscordRPC;
 import com.papia.util.LauncherConfig;
 import javafx.animation.AnimationTimer;
@@ -109,13 +110,15 @@ public class HomePage extends BasePage {
 
     // ── hero ──────────────────────────────────────────────────────────────────
 
+    private Label heroVersion;
+
     private Region buildHero() {
         StackPane hero = new StackPane();
         hero.getStyleClass().add("hero");
-        hero.setMinHeight(240);
-        hero.setPrefHeight(300);
-        hero.setMaxHeight(340);
-        Components.clipRounded(hero, 16);
+        hero.setMinHeight(320);
+        hero.setPrefHeight(380);
+        hero.setMaxHeight(420);
+        Components.clipRounded(hero, 18);
 
         heroArt = new HeroArt(7);
         Region shade = new Region();
@@ -127,34 +130,48 @@ public class HomePage extends BasePage {
         heroBody = new StackPane();
         heroBody.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         heroBody.setStyle("-fx-cursor: hand;");
-        heroBody.setOnMouseClicked(e -> showSkinMenu());
+        heroBody.setOnMouseClicked(e -> { SoundFX.click(); showSkinMenu(); });
         StackPane.setAlignment(heroBody, Pos.BOTTOM_RIGHT);
         StackPane.setMargin(heroBody, new Insets(0, 48, 0, 0));
 
         heroKicker = Components.label("", "kicker");
+        heroKicker.setStyle("-fx-text-fill: #f97316; -fx-font-size: 12px; -fx-font-weight: bold; -fx-letter-spacing: 2;");
+        heroVersion = new Label("");
+        heroVersion.getStyleClass().add("hero-version");
         heroUser   = Components.label("", "hero-user");
         heroMeta   = Components.label("", "hero-meta");
 
-        launchBtn = Components.btn("LAUNCH GAME", "btn-cta");
-        launchBtn.setPrefSize(240, 48);
-        launchBtn.setMinHeight(48);
-        launchBtn.setGraphic(Components.icon(Icons.PLAY, 18, "ico-dark"));
+        launchBtn = Components.btn("Launch", "btn-cta");
+        launchBtn.setPrefSize(200, 52);
+        launchBtn.setMinHeight(52);
+        launchBtn.setGraphic(Components.icon(Icons.PLAY, 20, "ico-dark"));
         launchBtn.setGraphicTextGap(10);
         Anim.hoverScale(launchBtn, 1.03);
-        launchBtn.setOnAction(e -> onLaunchClicked());
+        launchBtn.setOnAction(e -> { SoundFX.launch(); onLaunchClicked(); });
 
         profileDd = Components.iconBtn(Icons.CHEVRON, "btn-cta-side");
-        profileDd.setPrefHeight(48);
-        profileDd.setMinHeight(48);
+        profileDd.setPrefHeight(52);
+        profileDd.setMinHeight(52);
         profileDd.setGraphic(Components.icon(Icons.CHEVRON, 18, "ico-dark"));
-        profileDd.setOnAction(e -> showProfileMenu());
+        profileDd.setOnAction(e -> { SoundFX.click(); showProfileMenu(); });
 
         launchRow = new HBox(0, launchBtn, profileDd);
         launchRow.setAlignment(Pos.CENTER_LEFT);
 
-        Button modsBtn = Components.btn("Manage Mods & Packs");
+        Button modsBtn = Components.btn("Mods & Packs");
         modsBtn.setGraphic(Components.icon(Icons.EXTENSION, 15, "ico"));
-        modsBtn.setOnAction(e -> mw.switchPage("mods"));
+        modsBtn.setOnAction(e -> { SoundFX.click(); mw.switchPage("mods"); });
+
+        Button looksBtn = Components.btn("Cosmetics");
+        looksBtn.setGraphic(Components.icon(Icons.PERSON, 15, "ico"));
+        looksBtn.setOnAction(e -> { SoundFX.click(); mw.switchPage("looks"); });
+
+        Button skinsBtn = Components.btn("Skins");
+        skinsBtn.setGraphic(Components.icon(Icons.LAYERS, 15, "ico"));
+        skinsBtn.setOnAction(e -> { SoundFX.click(); showSkinMenu(); });
+
+        HBox quickActions = new HBox(8, looksBtn, skinsBtn, modsBtn);
+        quickActions.setAlignment(Pos.CENTER_LEFT);
 
         diskLabel = new Label();
         diskWarn = new HBox(6,
@@ -165,25 +182,10 @@ public class HomePage extends BasePage {
         diskWarn.setVisible(false);
         diskWarn.setManaged(false);
 
-        HBox actions = new HBox(10, modsBtn, diskWarn);
-        actions.setAlignment(Pos.CENTER_LEFT);
-
-        // ── Orphix icon + kicker row ───────────────────────────────────────
-        ImageView brand = new ImageView(AppIcon.get());
-        brand.setFitWidth(28);
-        brand.setFitHeight(28);
-        brand.setPreserveRatio(true);
-        brand.setSmooth(true);
-
-        HBox brandRow = new HBox(10, brand, heroKicker);
-        brandRow.setAlignment(Pos.CENTER_LEFT);
-
-        // The download/progress UI no longer lives in the hero (it used to run
-        // all the way into the player's skin). It has its own panel below.
-        VBox info = new VBox(8, brandRow, heroUser, launchRow, heroMeta, actions);
+        VBox info = new VBox(10, heroKicker, heroVersion, heroUser, heroMeta, launchRow, quickActions, diskWarn);
         info.setAlignment(Pos.BOTTOM_LEFT);
-        info.setPadding(new Insets(24));
-        info.setMaxWidth(520);
+        info.setPadding(new Insets(28, 32, 28, 32));
+        info.setMaxWidth(560);
         StackPane.setAlignment(info, Pos.BOTTOM_LEFT);
 
         hero.getChildren().addAll(heroArt, shade, shadeB, heroBody, info);
@@ -583,7 +585,7 @@ public class HomePage extends BasePage {
         chip.getStyleClass().addAll("card", "card-hover");
         chip.setPadding(new Insets(10, 16, 10, 14));
         chip.setStyle("-fx-cursor: hand;");
-        chip.setOnMouseClicked(e -> mw.switchPage(pageId));
+        chip.setOnMouseClicked(e -> { SoundFX.click(); mw.switchPage(pageId); });
         Anim.hoverLift(chip);
         return chip;
     }
@@ -640,8 +642,14 @@ public class HomePage extends BasePage {
         SavedAccount a = mw.accounts.active();
         Profile p = mw.selectedProfile;
 
-        heroKicker.setText(a == null ? "NO ACCOUNT SELECTED" : "WELCOME BACK");
-        heroUser.setText(a == null ? "Add an account" : a.username);
+        heroKicker.setText(a == null ? "NO ACCOUNT SELECTED" : "✦ JAVA EDITION");
+        if (p != null) {
+            heroVersion.setText(p.getVersion() + " " + p.typeLabel());
+        } else {
+            heroVersion.setText("No Profile");
+        }
+        heroUser.setText(a == null ? "Add an account"
+            : a.username + "  ·  " + (p != null ? "Ready to play" : "Select a profile"));
 
         // key includes the custom-skin timestamp so a new skin re-renders the body
         String key = a == null ? "" : a.id + "|" + SkinTools.stamp(mw, a);
@@ -667,8 +675,7 @@ public class HomePage extends BasePage {
         }
 
         heroMeta.setText(p == null ? "No profile selected"
-            : "Minecraft " + p.getVersion() + "   •   "
-                + p.typeLabel());
+            : "ORPHIX Client  ·  " + (p.isMods() ? "Modded" : p.typeLabel()));
         updateLaunchButton();
     }
 
