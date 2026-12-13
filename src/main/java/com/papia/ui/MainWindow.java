@@ -179,9 +179,9 @@ public class MainWindow {
         double sw = screen.getWidth();
         double sh = screen.getHeight();
 
-        // 85% of screen, capped at 1280x760, floor at 860x560
-        double w = Math.min(1280, Math.max(860,  sw * 0.85));
-        double h = Math.min(760,  Math.max(560,  sh * 0.85));
+        // 80% of screen, capped at 1180x720, floor at 860x540
+        double w = Math.min(1180, Math.max(860,  sw * 0.80));
+        double h = Math.min(720,  Math.max(540,  sh * 0.80));
 
         Scene scene = new Scene(host, w, h);
         scene.setFill(Color.web("#111114"));

@@ -55,9 +55,11 @@ public class LooksPage extends BasePage {
         viewerHint.setStyle("-fx-text-fill: #8b8b9a; -fx-font-size: 12px;");
         viewerHint.setMouseTransparent(true);
         viewerBox = new StackPane(viewer, viewerHint);
-        viewerBox.setPrefSize(360, 460);
-        viewerBox.setMinWidth(320);
-        viewerBox.setStyle(CARD + "-fx-background-color: radial-gradient(center 50% 45%, radius 60%, #2a1a0a, #16161c);");
+        viewerBox.setPrefSize(260, 340);
+        viewerBox.setMinWidth(220);
+        viewerBox.setMaxWidth(280);
+        viewerBox.setMaxHeight(360);
+        viewerBox.setStyle(CARD + "-fx-background-color: radial-gradient(center 50% 45%, radius 60%, #1f140a, #141418);");
         accountLabel = new Label();
         accountLabel.setStyle("-fx-text-fill: white; -fx-font-size: 15px; -fx-font-weight: bold;");
         Label drag = new Label("Drag to rotate");
@@ -88,18 +90,18 @@ public class LooksPage extends BasePage {
         skinStatus.setWrapText(true);
         skinStatus.setStyle("-fx-font-size: 12px;");
         FlowPane skinBtns = new FlowPane(8, 8, choose, applyBtn, resetBtn, web);
-        VBox skinCard = new VBox(10, skinTitle, skinSub, skinBtns, skinStatus);
-        skinCard.setPadding(new Insets(18));
+        VBox skinCard = new VBox(8, skinTitle, skinSub, skinBtns, skinStatus);
+        skinCard.setPadding(new Insets(14));
         skinCard.setStyle(CARD);
 
         // ── cape card ────────────────────────────────────────────────────
-        capeCard = new VBox(12);
-        capeCard.setPadding(new Insets(18));
+        capeCard = new VBox(10);
+        capeCard.setPadding(new Insets(14));
         capeCard.setStyle(CARD);
 
         // ── redeem code card ─────────────────────────────────────────────
-        redeemCard = new VBox(10);
-        redeemCard.setPadding(new Insets(18));
+        redeemCard = new VBox(8);
+        redeemCard.setPadding(new Insets(14));
         redeemCard.setStyle(CARD);
         Label redeemTitle = cardTitle("Redeem Code");
         Label redeemSub = muted("Enter a premium code to unlock Nova Skins and other premium features.");
@@ -120,8 +122,8 @@ public class LooksPage extends BasePage {
         redeemCard.getChildren().addAll(redeemTitle, redeemSub, premiumBadge, redeemRow, redeemStatus);
 
         // ── nova skin card ───────────────────────────────────────────────
-        novaCard = new VBox(10);
-        novaCard.setPadding(new Insets(18));
+        novaCard = new VBox(8);
+        novaCard.setPadding(new Insets(14));
         novaCard.setStyle(CARD);
         Label novaTitle = cardTitle("Nova Skin");
         Label novaSub = muted("Upload a 128×128 pixel custom skin visible to all ORPHIX players in game. "
@@ -133,18 +135,18 @@ public class LooksPage extends BasePage {
         novaStatus.setStyle("-fx-font-size: 12px;");
         novaCard.getChildren().addAll(novaTitle, novaSub, novaChoose, novaStatus);
 
-        VBox right = new VBox(16, skinCard, capeCard, redeemCard, novaCard);
+        VBox right = new VBox(12, skinCard, capeCard, redeemCard, novaCard);
         HBox.setHgrow(right, Priority.ALWAYS);
         right.setMinWidth(0);
 
-        HBox body = new HBox(18, viewerBox, right);
-        VBox content = new VBox(20, head, body);
-        content.setPadding(new Insets(28, 32, 32, 32));
-        content.setStyle("-fx-background-color: #111114;");
+        HBox body = new HBox(14, viewerBox, right);
+        VBox content = new VBox(16, head, body);
+        content.setPadding(new Insets(22, 26, 26, 26));
+        content.setStyle("-fx-background-color: #0c0c0f;");
         ScrollPane sp = new ScrollPane(content);
         sp.setFitToWidth(true);
         sp.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        sp.setStyle("-fx-background: #111114; -fx-background-color: #111114;");
+        sp.setStyle("-fx-background: #0c0c0f; -fx-background-color: #0c0c0f;");
         root = sp;
         return root;
     }
