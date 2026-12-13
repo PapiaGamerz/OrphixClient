@@ -103,6 +103,26 @@ public final class Api {
             capeTexture(r, mm.group(1)); return;
         }
 
+        // ── admin routes (basic auth) ─────────────────────────────────────
+        if (p.startsWith("/v1/admin/")) {
+            String adminUser = authAdminUser(r);
+            switch (m + " " + p) {
+                case "GET /v1/admin/status" -> adminStatus(r);
+                case "POST /v1/admin/redeem/create" -> adminCreateCode(r);
+                case "GET /v1/admin/redeem/list" -> adminRedeemList(r);
+                case "GET /v1/admin/users" -> adminUsers(r);
+                case "POST /v1/admin/profile" -> adminUpdateProfile(r, adminUser);
+                default -> throw new HttpError(404, "Not found");
+            }
+            return;
+        }
+
+        // ── nova skin public lookup ───────────────────────────────────────
+        if (m.equals("GET") && (mm = Pattern.compile("/v1/nova/([0-9a-fA-F-]{32,36})(?:/(\\d+))?").matcher(p)).matches()) {
+            novaSkinPublic(r, mm.group(1), mm.group(2) == null ? 0 : Integer.parseInt(mm.group(2)));
+            return;
+        }
+
         long uid = auth(r);
         switch (m + " " + p) {
             case "GET /v1/me" -> me(r, uid);
@@ -115,6 +135,10 @@ public final class Api {
             case "POST /v1/me/presence" -> presence(r, uid);
             case "GET /v1/friends" -> friends(r, uid);
             case "POST /v1/friends/request" -> friendRequest(r, uid);
+            case "POST /v1/me/nova/upload" -> novaUpload(r, uid);
+            case "GET /v1/me/nova" -> novaGet(r, uid);
+            case "POST /v1/me/redeem" -> redeem(r, uid);
+            case "GET /v1/me/premium" -> json(r.ex(), 200, obj("premium", db.hasPremium(uid)));
             default -> {
                 if ((mm = Pattern.compile("/v1/friends/(\\d+)(/accept|/reject)?").matcher(p)).matches()) {
                     friendAction(r, uid, Long.parseLong(mm.group(1)), mm.group(2));
@@ -365,6 +389,142 @@ public final class Api {
             throw new HttpError(404, "Not found");
         }
         json(r.ex(), 200, obj("ok", true));
+    }
+
+    // ── nova skins ────────────────────────────────────────────────────────
+
+    private void novaUpload(Req r, long uid) throws Exception {
+        limit("nova:" + uid, 10, 60_000);
+        int slot = 0;
+        JsonElement s = r.body().get("slot");
+        if (s != null && !s.isJsonNull()) slot = s.getAsInt();
+        if (slot < 0 || slot > 4) throw new HttpError(400, "Slot must be 0-4");
+        boolean premium = slot > 0;
+        if (premium && !db.hasPremium(uid)) throw new HttpError(403, "Premium required for extra skin slots. Redeem a code first.");
+        String b64 = str(r.body(), "skin");
+        if (b64 == null || b64.isBlank()) throw new HttpError(400, "Missing skin data");
+        byte[] data = java.util.Base64.getDecoder().decode(b64);
+        if (data.length > 128 * 128 * 4 + 1024) throw new HttpError(400, "Skin file too large. Max 128x128 PNG.");
+        db.saveNovaSkin(uid, slot, data, premium);
+        json(r.ex(), 200, obj("ok", true, "slot", slot));
+    }
+
+    private void novaGet(Req r, long uid) throws Exception {
+        byte[] data = db.getNovaSkin(uid, 0);
+        boolean premium = db.hasPremium(uid);
+        json(r.ex(), 200, obj("hasSkin", data != null, "premium", premium,
+            "skin", data != null ? java.util.Base64.getEncoder().encodeToString(data) : null));
+    }
+
+    private void novaSkinPublic(Req r, String uuid, int slot) throws Exception {
+        limit(r.ip() + ":nova", 300, 60_000);
+        String id = uuid.replace("-", "").toLowerCase();
+        if (!UUID_RE.matcher(id).matches()) throw new HttpError(400, "Invalid UUID");
+        byte[] data = db.getNovaSkinByMcUuid(id, slot);
+        if (data == null) { json(r.ex(), 200, obj("hasSkin", false)); return; }
+        r.ex().getResponseHeaders().set("Cache-Control", "public, max-age=120");
+        json(r.ex(), 200, obj("hasSkin", true, "skin", java.util.Base64.getEncoder().encodeToString(data)));
+    }
+
+    // ── redeem codes ─────────────────────────────────────────────────────
+
+    private void redeem(Req r, long uid) throws Exception {
+        limit("redeem:" + uid, 5, 60_000);
+        String code = str(r.body(), "code");
+        if (code == null || code.isBlank()) throw new HttpError(400, "Enter a redeem code.");
+        String result = db.redeemCode(code.trim().toUpperCase(), uid);
+        if (result == null) throw new HttpError(404, "Invalid redeem code.");
+        if ("already_used".equals(result)) throw new HttpError(409, "This code has already been used.");
+        json(r.ex(), 200, obj("ok", true, "type", result, "message",
+            "premium".equals(result) ? "ORPHIX Premium unlocked! Nova Skins are now available."
+                                     : "Code redeemed: " + result));
+    }
+
+    // ── admin ────────────────────────────────────────────────────────────
+
+    private long authAdmin(Req r) throws HttpError { authAdminUser(r); return 0; }
+
+    private String authAdminUser(Req r) throws HttpError {
+        String auth = r.ex().getRequestHeaders().getFirst("Authorization");
+        if (auth == null || !auth.startsWith("Basic "))
+            throw new HttpError(401, "Admin login required");
+        try {
+            String decoded = new String(java.util.Base64.getDecoder().decode(auth.substring(6)), StandardCharsets.UTF_8);
+            String[] parts = decoded.split(":", 2);
+            if (parts.length != 2) throw new HttpError(401, "Invalid credentials");
+            String hash = db.adminPasswordHash(parts[0]);
+            if (hash == null) throw new HttpError(401, "Invalid credentials");
+            if (!Crypto.sha256(parts[1]).equals(hash)) throw new HttpError(401, "Invalid credentials");
+            return parts[0];
+        } catch (HttpError e) { throw e; }
+        catch (Exception e) { throw new HttpError(401, "Invalid credentials"); }
+    }
+
+    private void adminStatus(Req r) throws Exception {
+        json(r.ex(), 200, obj(
+            "status", "ok",
+            "users", db.userCount(),
+            "sessions", db.activeSessionCount(),
+            "codes", db.redeemCodeTotal(),
+            "codesUsed", db.redeemCodeUsed(),
+            "codesUnused", db.redeemCodeCount(),
+            "version", "2.0.4",
+            "api", "healthy"));
+    }
+
+    private void adminRedeemList(Req r) throws Exception {
+        JsonArray arr = new JsonArray();
+        for (Db.RedeemCodeRow rc : db.allRedeemCodes()) {
+            JsonObject o = obj("code", rc.code(), "type", rc.type(), "createdBy", rc.createdBy(),
+                "created", rc.created());
+            o.addProperty("used", rc.redeemedBy() != null);
+            if (rc.redeemedBy() != null) {
+                o.addProperty("redeemedBy", rc.redeemedByName() != null ? rc.redeemedByName() : String.valueOf(rc.redeemedBy()));
+                o.addProperty("redeemedAt", rc.redeemedAt());
+            }
+            arr.add(o);
+        }
+        json(r.ex(), 200, obj("codes", arr));
+    }
+
+    private void adminUsers(Req r) throws Exception {
+        JsonArray arr = new JsonArray();
+        for (Db.UserRow u : db.allUsers()) {
+            arr.add(obj("id", u.id(), "discordId", u.discordId(), "username", u.username(),
+                "avatar", u.avatar() == null ? null : "https://cdn.discordapp.com/avatars/" + u.discordId() + "/" + u.avatar() + ".png?size=64",
+                "member", u.member(), "mcUuid", u.mcUuid(), "mcName", u.mcName(),
+                "premium", u.premium(), "lastSeen", u.lastSeen(), "equipped", u.equipped()));
+        }
+        json(r.ex(), 200, obj("users", arr));
+    }
+
+    private void adminUpdateProfile(Req r, String currentAdmin) throws Exception {
+        String newUsername = str(r.body(), "username");
+        String newPassword = str(r.body(), "password");
+        if (newUsername != null && !newUsername.isBlank() && !newUsername.equals(currentAdmin)) {
+            db.updateAdminUsername(currentAdmin, newUsername.trim());
+            currentAdmin = newUsername.trim();
+        }
+        if (newPassword != null && !newPassword.isBlank()) {
+            if (newPassword.length() < 6) throw new HttpError(400, "Password must be at least 6 characters.");
+            db.updateAdminPassword(currentAdmin, Crypto.sha256(newPassword));
+        }
+        json(r.ex(), 200, obj("ok", true, "message", "Profile updated."));
+    }
+
+    private void adminCreateCode(Req r) throws Exception {
+        String type = str(r.body(), "type");
+        if (type == null) type = "premium";
+        int count = 1;
+        JsonElement c = r.body().get("count");
+        if (c != null && !c.isJsonNull()) count = Math.min(c.getAsInt(), 50);
+        com.google.gson.JsonArray codes = new com.google.gson.JsonArray();
+        for (int i = 0; i < count; i++) {
+            String code = Crypto.randomToken().substring(0, 16).toUpperCase();
+            db.createRedeemCode(code, type, "admin");
+            codes.add(code);
+        }
+        json(r.ex(), 200, obj("ok", true, "codes", codes));
     }
 
     // ── helpers ───────────────────────────────────────────────────────────

@@ -526,7 +526,7 @@ public class MainWindow {
         sb.setMinWidth(96);
         sb.setPrefWidth(96);
         sb.setMaxWidth(96);
-        sb.setStyle("-fx-background-color: #141418; -fx-border-color: #232328; -fx-border-width: 0 1 0 0;");
+        sb.setStyle("-fx-background-color: linear-gradient(to bottom, #101014, #0a0a0d); -fx-border-color: #1a1a20; -fx-border-width: 0 1 0 0;");
 
         VBox top = new VBox(4,
             navItem("home",     "PLAY",     Icons.PLAY,      false),

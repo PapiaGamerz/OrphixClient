@@ -180,6 +180,38 @@ public class OrphixServices {
     public void rejectFriend(String id) throws IOException { call("POST", "/v1/friends/" + id + "/reject", new JsonObject(), true); }
     public void removeFriend(String id) throws IOException { call("DELETE", "/v1/friends/" + id, null, true); }
 
+    // ── nova skins + redeem ─────────────────────────────────────────────
+
+    public record NovaSkinInfo(boolean hasSkin, boolean premium, String skin) {}
+    public record RedeemResult(String type, String message) {}
+
+    public NovaSkinInfo getNovaSkin() throws IOException {
+        JsonObject o = call("GET", "/v1/me/nova", null, true).getAsJsonObject();
+        return new NovaSkinInfo(
+            o.has("hasSkin") && o.get("hasSkin").getAsBoolean(),
+            o.has("premium") && o.get("premium").getAsBoolean(),
+            o.has("skin") && !o.get("skin").isJsonNull() ? o.get("skin").getAsString() : null);
+    }
+
+    public void uploadNovaSkin(byte[] pngData, int slot) throws IOException {
+        JsonObject b = new JsonObject();
+        b.addProperty("skin", java.util.Base64.getEncoder().encodeToString(pngData));
+        b.addProperty("slot", slot);
+        call("POST", "/v1/me/nova/upload", b, true);
+    }
+
+    public boolean isPremium() throws IOException {
+        return call("GET", "/v1/me/premium", null, true)
+            .getAsJsonObject().get("premium").getAsBoolean();
+    }
+
+    public RedeemResult redeemCode(String code) throws IOException {
+        JsonObject b = new JsonObject();
+        b.addProperty("code", code);
+        JsonObject o = call("POST", "/v1/me/redeem", b, true).getAsJsonObject();
+        return new RedeemResult(str(o, "type"), str(o, "message"));
+    }
+
     /** Heartbeat so friends see you online; respects the privacy setting. */
     public void presence(String activity) throws IOException {
         JsonObject b = new JsonObject();

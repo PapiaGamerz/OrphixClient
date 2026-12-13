@@ -32,34 +32,36 @@ public class SplashScreen {
         VBox root = new VBox(20);
         root.setAlignment(Pos.CENTER);
         root.setPadding(new Insets(30));
-        root.setStyle("-fx-background-color: #111114; -fx-background-radius: 14;");
+        root.setStyle("-fx-background-color: #0c0c0f; -fx-background-radius: 16;"
+            + "-fx-border-color: rgba(249,115,22,0.15); -fx-border-radius: 16; -fx-border-width: 1;"
+            + "-fx-effect: dropshadow(gaussian, rgba(249,115,22,0.12), 30, 0, 0, 0);");
 
         // ── Logo ────────────────────────────────────────────────────────────
         Image logoImg = AppIcon.load("/images/orphix_logo.png", 760);
         ImageView logo = new ImageView(logoImg);
-        logo.setFitWidth(380);
+        logo.setFitWidth(340);
         logo.setPreserveRatio(true);
         logo.setSmooth(true);
 
         // ── Status label ───────────────────────────────────────────────────
-        statusLabel = new Label("Initializing...");
+        statusLabel = new Label("Starting ORPHIX...");
         statusLabel.setFont(Font.font("Segoe UI", 13));
-        statusLabel.setStyle("-fx-text-fill: #8b8b9a;");
+        statusLabel.setStyle("-fx-text-fill: #7a7a8a;");
 
         // ── Progress bar ───────────────────────────────────────────────────
-        progressBar = new ProgressBar(0);
-        progressBar.setPrefWidth(320);
-        progressBar.setPrefHeight(4);
+        progressBar = new ProgressBar(-1);
+        progressBar.setPrefWidth(280);
+        progressBar.setPrefHeight(3);
         progressBar.setStyle(
-            "-fx-accent: #f97316;" +
-            "-fx-background-color: #16161c;" +
-            "-fx-background-radius: 2;" +
-            "-fx-border-radius: 2;"
+            "-fx-accent: #f97316;"
+            + "-fx-background-color: #1a1a20;"
+            + "-fx-background-radius: 2;"
+            + "-fx-border-radius: 2;"
         );
 
         root.getChildren().addAll(logo, statusLabel, progressBar);
 
-        Scene scene = new Scene(root, 480, 300);
+        Scene scene = new Scene(root, 460, 280);
         scene.setFill(Color.TRANSPARENT);
         stage.setScene(scene);
         stage.centerOnScreen();

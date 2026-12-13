@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** ORPHIX cape: replaces the cape (and elytra, if none) texture for players with an equipped ORPHIX cape. */
+/** ORPHIX cosmetics: cape texture and Nova Skin override for players. */
 @Mixin(AbstractClientPlayer.class)
 public class AbstractClientPlayerMixin {
     @Inject(method = "getCloakTextureLocation", at = @At("RETURN"), cancellable = true)
@@ -22,5 +22,11 @@ public class AbstractClientPlayerMixin {
         if (cir.getReturnValue() != null) return;
         ResourceLocation cape = Cosmetics.capeFor(((AbstractClientPlayer) (Object) this).getUUID());
         if (cape != null) cir.setReturnValue(cape);
+    }
+
+    @Inject(method = "getSkinTextureLocation", at = @At("RETURN"), cancellable = true)
+    private void orphix$novaSkin(CallbackInfoReturnable<ResourceLocation> cir) {
+        ResourceLocation nova = Cosmetics.novaSkinFor(((AbstractClientPlayer) (Object) this).getUUID());
+        if (nova != null) cir.setReturnValue(nova);
     }
 }

@@ -71,6 +71,28 @@ public final class Db implements AutoCloseable {
                   server_id TEXT PRIMARY KEY,
                   user_id INTEGER NOT NULL,
                   created INTEGER NOT NULL)""");
+            s.execute("""
+                CREATE TABLE IF NOT EXISTS nova_skins(
+                  id INTEGER PRIMARY KEY AUTOINCREMENT,
+                  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                  slot INTEGER NOT NULL DEFAULT 0,
+                  skin_data BLOB NOT NULL,
+                  premium INTEGER NOT NULL DEFAULT 0,
+                  created INTEGER NOT NULL,
+                  UNIQUE(user_id, slot))""");
+            s.execute("""
+                CREATE TABLE IF NOT EXISTS redeem_codes(
+                  code TEXT PRIMARY KEY,
+                  type TEXT NOT NULL,
+                  created_by TEXT,
+                  redeemed_by INTEGER REFERENCES users(id),
+                  redeemed_at INTEGER,
+                  created INTEGER NOT NULL)""");
+            s.execute("""
+                CREATE TABLE IF NOT EXISTS admins(
+                  username TEXT PRIMARY KEY,
+                  password_hash TEXT NOT NULL,
+                  created INTEGER NOT NULL)""");
         }
     }
 
@@ -260,6 +282,158 @@ public final class Db implements AutoCloseable {
         return out;
     }
 
+    // ── nova skins ────────────────────────────────────────────────────────
+
+    public synchronized void saveNovaSkin(long userId, int slot, byte[] data, boolean premium) throws SQLException {
+        exec("INSERT INTO nova_skins(user_id, slot, skin_data, premium, created) VALUES(?,?,?,?,?) " +
+             "ON CONFLICT(user_id, slot) DO UPDATE SET skin_data=excluded.skin_data, premium=excluded.premium",
+            userId, slot, data, premium ? 1 : 0, System.currentTimeMillis());
+    }
+
+    public synchronized byte[] getNovaSkin(long userId, int slot) throws SQLException {
+        try (PreparedStatement p = c.prepareStatement("SELECT skin_data FROM nova_skins WHERE user_id=? AND slot=?")) {
+            p.setLong(1, userId);
+            p.setInt(2, slot);
+            try (ResultSet r = p.executeQuery()) { return r.next() ? r.getBytes(1) : null; }
+        }
+    }
+
+    public synchronized byte[] getNovaSkinByMcUuid(String uuid, int slot) throws SQLException {
+        try (PreparedStatement p = c.prepareStatement(
+                "SELECT ns.skin_data FROM nova_skins ns JOIN users u ON u.id=ns.user_id WHERE u.mc_uuid=? AND ns.slot=?")) {
+            p.setString(1, uuid);
+            p.setInt(2, slot);
+            try (ResultSet r = p.executeQuery()) { return r.next() ? r.getBytes(1) : null; }
+        }
+    }
+
+    public synchronized boolean hasPremium(long userId) throws SQLException {
+        try (PreparedStatement p = c.prepareStatement(
+                "SELECT 1 FROM redeem_codes WHERE redeemed_by=? AND type='premium'")) {
+            p.setLong(1, userId);
+            try (ResultSet r = p.executeQuery()) { return r.next(); }
+        }
+    }
+
+    // ── redeem codes ─────────────────────────────────────────────────────
+
+    public synchronized void createRedeemCode(String code, String type, String createdBy) throws SQLException {
+        exec("INSERT INTO redeem_codes(code, type, created_by, created) VALUES(?,?,?,?)",
+            code, type, createdBy, System.currentTimeMillis());
+    }
+
+    public synchronized String redeemCode(String code, long userId) throws SQLException {
+        try (PreparedStatement p = c.prepareStatement("SELECT type, redeemed_by FROM redeem_codes WHERE code=?")) {
+            p.setString(1, code);
+            try (ResultSet r = p.executeQuery()) {
+                if (!r.next()) return null;
+                if (r.getLong("redeemed_by") != 0) return "already_used";
+                String type = r.getString("type");
+                exec("UPDATE redeem_codes SET redeemed_by=?, redeemed_at=? WHERE code=?",
+                    userId, System.currentTimeMillis(), code);
+                return type;
+            }
+        }
+    }
+
+    // ── admin ────────────────────────────────────────────────────────────
+
+    public synchronized boolean adminExists(String username) throws SQLException {
+        try (PreparedStatement p = c.prepareStatement("SELECT 1 FROM admins WHERE username=?")) {
+            p.setString(1, username);
+            try (ResultSet r = p.executeQuery()) { return r.next(); }
+        }
+    }
+
+    public synchronized String adminPasswordHash(String username) throws SQLException {
+        try (PreparedStatement p = c.prepareStatement("SELECT password_hash FROM admins WHERE username=?")) {
+            p.setString(1, username);
+            try (ResultSet r = p.executeQuery()) { return r.next() ? r.getString(1) : null; }
+        }
+    }
+
+    public synchronized void createAdmin(String username, String passwordHash) throws SQLException {
+        exec("INSERT OR IGNORE INTO admins(username, password_hash, created) VALUES(?,?,?)",
+            username, passwordHash, System.currentTimeMillis());
+    }
+
+    public synchronized int userCount() throws SQLException {
+        try (Statement s = c.createStatement(); ResultSet r = s.executeQuery("SELECT COUNT(*) FROM users")) {
+            return r.next() ? r.getInt(1) : 0;
+        }
+    }
+
+    public synchronized int activeSessionCount() throws SQLException {
+        try (Statement s = c.createStatement(); ResultSet r = s.executeQuery("SELECT COUNT(*) FROM sessions")) {
+            return r.next() ? r.getInt(1) : 0;
+        }
+    }
+
+    public synchronized int redeemCodeCount() throws SQLException {
+        try (Statement s = c.createStatement(); ResultSet r = s.executeQuery("SELECT COUNT(*) FROM redeem_codes WHERE redeemed_by IS NULL")) {
+            return r.next() ? r.getInt(1) : 0;
+        }
+    }
+
+    public synchronized int redeemCodeTotal() throws SQLException {
+        try (Statement s = c.createStatement(); ResultSet r = s.executeQuery("SELECT COUNT(*) FROM redeem_codes")) {
+            return r.next() ? r.getInt(1) : 0;
+        }
+    }
+
+    public synchronized int redeemCodeUsed() throws SQLException {
+        try (Statement s = c.createStatement(); ResultSet r = s.executeQuery("SELECT COUNT(*) FROM redeem_codes WHERE redeemed_by IS NOT NULL")) {
+            return r.next() ? r.getInt(1) : 0;
+        }
+    }
+
+    public record RedeemCodeRow(String code, String type, String createdBy, Long redeemedBy,
+                                String redeemedByName, long created, Long redeemedAt) {}
+
+    public synchronized List<RedeemCodeRow> allRedeemCodes() throws SQLException {
+        List<RedeemCodeRow> out = new ArrayList<>();
+        try (Statement s = c.createStatement(); ResultSet r = s.executeQuery(
+                "SELECT rc.*, u.username AS redeemed_name FROM redeem_codes rc " +
+                "LEFT JOIN users u ON u.id = rc.redeemed_by ORDER BY rc.created DESC")) {
+            while (r.next()) {
+                long rb = r.getLong("redeemed_by");
+                long ra = r.getLong("redeemed_at");
+                out.add(new RedeemCodeRow(r.getString("code"), r.getString("type"),
+                    r.getString("created_by"), r.wasNull() ? null : rb,
+                    r.getString("redeemed_name"), r.getLong("created"),
+                    ra == 0 ? null : ra));
+            }
+        }
+        return out;
+    }
+
+    public record UserRow(long id, String discordId, String username, String avatar,
+                          boolean member, String mcUuid, String mcName, boolean premium,
+                          long lastSeen, String equipped) {}
+
+    public synchronized List<UserRow> allUsers() throws SQLException {
+        List<UserRow> out = new ArrayList<>();
+        try (Statement s = c.createStatement(); ResultSet r = s.executeQuery(
+                "SELECT u.*, (SELECT 1 FROM redeem_codes WHERE redeemed_by=u.id AND type='premium') AS is_premium " +
+                "FROM users u ORDER BY u.id DESC")) {
+            while (r.next()) {
+                out.add(new UserRow(r.getLong("id"), r.getString("discord_id"), r.getString("username"),
+                    r.getString("avatar"), r.getInt("member") == 1, r.getString("mc_uuid"),
+                    r.getString("mc_name"), r.getObject("is_premium") != null,
+                    r.getLong("last_seen"), r.getString("equipped")));
+            }
+        }
+        return out;
+    }
+
+    public synchronized void updateAdminPassword(String username, String newHash) throws SQLException {
+        exec("UPDATE admins SET password_hash=? WHERE username=?", newHash, username);
+    }
+
+    public synchronized void updateAdminUsername(String oldUsername, String newUsername) throws SQLException {
+        exec("UPDATE admins SET username=? WHERE username=?", newUsername, oldUsername);
+    }
+
     // ── internals ─────────────────────────────────────────────────────────
 
     private User one(String sql, Object arg) throws SQLException {
@@ -300,6 +474,7 @@ public final class Db implements AutoCloseable {
         if (v == null) p.setNull(i, Types.NULL);
         else if (v instanceof Long l) p.setLong(i, l);
         else if (v instanceof Integer n) p.setInt(i, n);
+        else if (v instanceof byte[] b) p.setBytes(i, b);
         else p.setString(i, v.toString());
     }
 }

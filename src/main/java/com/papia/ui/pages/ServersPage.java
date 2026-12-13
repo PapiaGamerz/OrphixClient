@@ -159,28 +159,34 @@ public class ServersPage extends BasePage {
 
     private HBox serverRow(Saved s, int round, boolean ping) {
         StackPane icon = new StackPane();
-        icon.setMinSize(56, 56);
-        icon.setMaxSize(56, 56);
-        icon.setStyle("-fx-background-color: #22222a; -fx-background-radius: 10;");
+        icon.setMinSize(52, 52);
+        icon.setMaxSize(52, 52);
+        icon.setStyle("-fx-background-color: linear-gradient(to bottom, #1e1e26, #18181e); -fx-background-radius: 12;"
+            + "-fx-border-color: rgba(255,255,255,0.06); -fx-border-radius: 12;");
         Label letter = new Label(s.name.isEmpty() ? "?" : s.name.substring(0, 1).toUpperCase());
-        letter.setStyle("-fx-text-fill: #8b8b9a; -fx-font-size: 22px; -fx-font-weight: bold;");
+        letter.setStyle("-fx-text-fill: #f97316; -fx-font-size: 20px; -fx-font-weight: bold;");
         icon.getChildren().add(letter);
+
+        Label statusDot = new Label("●");
+        statusDot.setStyle("-fx-text-fill: #4a4a58; -fx-font-size: 8px;");
 
         Label name = new Label(s.name);
         name.setStyle("-fx-text-fill: white; -fx-font-size: 14px; -fx-font-weight: bold;");
         Label addr = new Label(s.address);
-        addr.setStyle("-fx-text-fill: #6b6b78; -fx-font-size: 11px;");
-        Label motd = new Label(ping ? "Checking..." : "");
-        motd.setStyle("-fx-text-fill: #9b9baa; -fx-font-size: 12px;");
+        addr.setStyle("-fx-text-fill: #5a5a68; -fx-font-size: 11px;");
+        Label motd = new Label(ping ? "Pinging..." : "");
+        motd.setStyle("-fx-text-fill: #8b8b9a; -fx-font-size: 12px;");
         motd.setMaxWidth(520);
-        VBox info = new VBox(3, new HBox(8, name, addr), motd);
+        HBox nameRow = new HBox(6, statusDot, name, addr);
+        nameRow.setAlignment(Pos.CENTER_LEFT);
+        VBox info = new VBox(3, nameRow, motd);
         HBox.setHgrow(info, Priority.ALWAYS);
         info.setMinWidth(0);
 
         Label players = new Label("");
         players.setStyle("-fx-text-fill: #e8e8ec; -fx-font-size: 13px; -fx-font-weight: bold;");
         Label meta = new Label("");
-        meta.setStyle("-fx-text-fill: #6b6b78; -fx-font-size: 11px;");
+        meta.setStyle("-fx-text-fill: #5a5a68; -fx-font-size: 11px;");
         VBox stats = new VBox(2, players, meta);
         stats.setAlignment(Pos.CENTER_RIGHT);
         stats.setMinWidth(120);
@@ -197,8 +203,8 @@ public class ServersPage extends BasePage {
         HBox row = new HBox(14, icon, info, stats, actions);
         row.setAlignment(Pos.CENTER_LEFT);
         row.setPadding(new Insets(12, 16, 12, 12));
-        row.setStyle("-fx-background-color: #16161c; -fx-background-radius: 12;" +
-                     "-fx-border-color: #26262e; -fx-border-radius: 12;");
+        row.setStyle("-fx-background-color: linear-gradient(to right, #141418, #111114); -fx-background-radius: 12;"
+            + "-fx-border-color: rgba(255,255,255,0.05); -fx-border-radius: 12;");
 
         if (ping) {
             Thread.ofVirtual().start(() -> {
@@ -206,17 +212,20 @@ public class ServersPage extends BasePage {
                     ServerPinger.Status st = ServerPinger.ping(s.address, 5000);
                     Platform.runLater(() -> {
                         if (round != pingRound) return;
+                        statusDot.setStyle("-fx-text-fill: #4ade80; -fx-font-size: 8px;");
                         motd.setText(st.motd().isBlank() ? "A Minecraft server" : st.motd().replace('\n', ' '));
                         players.setText(st.online() + " / " + st.max() + " online");
                         meta.setText((st.pingMs() >= 0 ? st.pingMs() + " ms  ·  " : "") + st.version());
                         if (st.favicon() != null) {
-                            ImageView iv = new ImageView(new Image(new ByteArrayInputStream(st.favicon()), 56, 56, true, false));
+                            ImageView iv = new ImageView(new Image(new ByteArrayInputStream(st.favicon()), 52, 52, true, false));
+                            iv.setStyle("-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.3), 4, 0, 0, 0);");
                             icon.getChildren().setAll(iv);
                         }
                     });
                 } catch (Exception ex) {
                     Platform.runLater(() -> {
                         if (round != pingRound) return;
+                        statusDot.setStyle("-fx-text-fill: #ff6b6b; -fx-font-size: 8px;");
                         motd.setText("Can't reach this server");
                         motd.setStyle("-fx-text-fill: #ff8a8a; -fx-font-size: 12px;");
                         players.setText("Offline");

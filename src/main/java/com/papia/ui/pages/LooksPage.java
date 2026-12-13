@@ -12,12 +12,18 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.*;
 import javafx.stage.FileChooser;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 
 /** Skin (3D preview, custom PNG) and ORPHIX cosmetics: Discord-linked free ORPHIX cape. */
 public class LooksPage extends BasePage {
@@ -31,7 +37,8 @@ public class LooksPage extends BasePage {
     private Button applyBtn, resetBtn;
     private SkinTools.Skin pending;
     private File pendingFile;
-    private VBox capeCard;
+    private VBox capeCard, novaCard, redeemCard;
+    private Label novaStatus, redeemStatus, premiumBadge;
     private int capeToken;
 
     public LooksPage(MainWindow mw) { super(mw); }
@@ -90,7 +97,43 @@ public class LooksPage extends BasePage {
         capeCard.setPadding(new Insets(18));
         capeCard.setStyle(CARD);
 
-        VBox right = new VBox(16, skinCard, capeCard);
+        // ── redeem code card ─────────────────────────────────────────────
+        redeemCard = new VBox(10);
+        redeemCard.setPadding(new Insets(18));
+        redeemCard.setStyle(CARD);
+        Label redeemTitle = cardTitle("Redeem Code");
+        Label redeemSub = muted("Enter a premium code to unlock Nova Skins and other premium features.");
+        premiumBadge = new Label();
+        premiumBadge.setStyle("-fx-text-fill: #f97316; -fx-font-size: 12px; -fx-font-weight: bold;");
+        TextField codeField = new TextField();
+        codeField.setPromptText("Enter redeem code…");
+        codeField.setMaxWidth(280);
+        codeField.setStyle("-fx-background-color: #1e1e26; -fx-text-fill: white; -fx-prompt-text-fill: #6b6b78;"
+            + "-fx-background-radius: 8; -fx-border-color: #3a3a44; -fx-border-radius: 8; -fx-padding: 8 12;");
+        Button redeemBtn = primaryBtn("Redeem");
+        redeemBtn.setOnAction(e -> redeemCode(codeField, redeemBtn));
+        redeemStatus = new Label();
+        redeemStatus.setWrapText(true);
+        redeemStatus.setStyle("-fx-font-size: 12px;");
+        HBox redeemRow = new HBox(8, codeField, redeemBtn);
+        redeemRow.setAlignment(Pos.CENTER_LEFT);
+        redeemCard.getChildren().addAll(redeemTitle, redeemSub, premiumBadge, redeemRow, redeemStatus);
+
+        // ── nova skin card ───────────────────────────────────────────────
+        novaCard = new VBox(10);
+        novaCard.setPadding(new Insets(18));
+        novaCard.setStyle(CARD);
+        Label novaTitle = cardTitle("Nova Skin");
+        Label novaSub = muted("Upload a 128×128 pixel custom skin visible to all ORPHIX players in game. "
+            + "Requires premium — redeem a code above to unlock.");
+        Button novaChoose = primaryBtn("Upload Nova Skin…");
+        novaChoose.setOnAction(e -> chooseNovaSkin());
+        novaStatus = new Label();
+        novaStatus.setWrapText(true);
+        novaStatus.setStyle("-fx-font-size: 12px;");
+        novaCard.getChildren().addAll(novaTitle, novaSub, novaChoose, novaStatus);
+
+        VBox right = new VBox(16, skinCard, capeCard, redeemCard, novaCard);
         HBox.setHgrow(right, Priority.ALWAYS);
         right.setMinWidth(0);
 
@@ -110,6 +153,7 @@ public class LooksPage extends BasePage {
     public void onShow() {
         refreshSkin();
         refreshCape();
+        refreshPremium();
     }
 
     // ── skin ──────────────────────────────────────────────────────────────
@@ -366,6 +410,94 @@ public class LooksPage extends BasePage {
     }
 
     private interface ThrowingRunnable { void run() throws Exception; }
+
+    // ── premium / redeem ───────────────────────────────────────────────
+
+    private void refreshPremium() {
+        OrphixServices s = mw.services;
+        if (!s.configured() || !s.linked()) {
+            premiumBadge.setText("");
+            novaStatus.setText("");
+            return;
+        }
+        Thread.ofVirtual().start(() -> {
+            try {
+                boolean premium = s.isPremium();
+                Platform.runLater(() -> premiumBadge.setText(premium ? "★ Premium Active" : ""));
+            } catch (Exception ignored) {
+                Platform.runLater(() -> premiumBadge.setText(""));
+            }
+        });
+    }
+
+    private void redeemCode(TextField field, Button btn) {
+        String code = field.getText().trim();
+        if (code.isEmpty()) { setRedeemStatus("Enter a code first.", false); return; }
+        OrphixServices s = mw.services;
+        if (!s.configured() || !s.linked()) { setRedeemStatus("Connect your Discord account first.", false); return; }
+        btn.setDisable(true);
+        setRedeemStatus("Redeeming…", true);
+        Thread.ofVirtual().start(() -> {
+            try {
+                OrphixServices.RedeemResult r = s.redeemCode(code);
+                Platform.runLater(() -> {
+                    btn.setDisable(false);
+                    field.clear();
+                    setRedeemStatus(r.message(), true);
+                    refreshPremium();
+                });
+            } catch (Exception ex) {
+                Platform.runLater(() -> {
+                    btn.setDisable(false);
+                    setRedeemStatus(ex.getMessage(), false);
+                });
+            }
+        });
+    }
+
+    private void setRedeemStatus(String text, boolean ok) {
+        redeemStatus.setText(text);
+        redeemStatus.setStyle("-fx-font-size: 12px; -fx-text-fill: " + (ok ? "#4ade80" : "#ff6b6b") + ";");
+    }
+
+    // ── nova skin ─────────────────────────────────────────────────────────
+
+    private void chooseNovaSkin() {
+        OrphixServices s = mw.services;
+        if (!s.configured() || !s.linked()) {
+            setNovaStatus("Connect your Discord account first.", false);
+            return;
+        }
+        FileChooser fc = new FileChooser();
+        fc.setTitle("Choose a Nova Skin (128×128 PNG)");
+        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("PNG image", "*.png"));
+        File f = fc.showOpenDialog(mw.stage);
+        if (f == null) return;
+        try {
+            BufferedImage img = ImageIO.read(f);
+            if (img == null) throw new IOException("Not a valid image file.");
+            if (img.getWidth() != 128 || img.getHeight() != 128)
+                throw new IOException("Nova Skin must be exactly 128×128 pixels (got "
+                    + img.getWidth() + "×" + img.getHeight() + ").");
+            byte[] data = Files.readAllBytes(f.toPath());
+            setNovaStatus("Uploading…", true);
+            Thread.ofVirtual().start(() -> {
+                try {
+                    s.uploadNovaSkin(data, 0);
+                    Platform.runLater(() -> setNovaStatus("Nova Skin uploaded ✓  Visible to all ORPHIX players.", true));
+                } catch (Exception ex) {
+                    Platform.runLater(() -> setNovaStatus("Upload failed: " + ex.getMessage(), false));
+                }
+            });
+        } catch (Exception ex) {
+            setNovaStatus(ex.getMessage(), false);
+        }
+    }
+
+    private void setNovaStatus(String text, boolean ok) {
+        novaStatus.setText(text);
+        novaStatus.setStyle("-fx-font-size: 12px; -fx-text-fill: " + (ok ? "#4ade80" : "#ff6b6b") + ";");
+    }
 
     private Node capePreview(OrphixServices.Cape cape) {
         StackPane box = new StackPane();

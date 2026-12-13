@@ -6,6 +6,11 @@ import com.orphix.client.OrphixClient;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.resources.ResourceLocation;
 
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+
+import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -30,7 +35,9 @@ public final class Cosmetics {
         "orphix_founder", new ResourceLocation("orphix", "textures/entity/orphix_founder_cape.png"));
 
     private static final Map<UUID, Optional<String>> cache = new ConcurrentHashMap<>();
+    private static final Map<UUID, Optional<ResourceLocation>> novaSkinCache = new ConcurrentHashMap<>();
     private static final Set<UUID> pending = ConcurrentHashMap.newKeySet();
+    private static final Set<UUID> novaPending = ConcurrentHashMap.newKeySet();
     private static final Set<UUID> orphixUsers = ConcurrentHashMap.newKeySet();
     private static final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private static String api = "";
@@ -72,6 +79,43 @@ public final class Cosmetics {
         if (orphixUsers.contains(uuid)) return true;
         capeFor(uuid);   // starts the backend lookup once (the result fills orphixUsers)
         return false;
+    }
+
+    /** The ORPHIX Nova Skin texture for this player, or null for none / unknown yet. */
+    public static ResourceLocation novaSkinFor(UUID uuid) {
+        if (uuid == null || api.isEmpty()) return null;
+        Optional<ResourceLocation> known = novaSkinCache.get(uuid);
+        if (known != null) return known.orElse(null);
+        if (uuid.version() == 4 && novaPending.add(uuid)) lookupNovaSkin(uuid);
+        return null;
+    }
+
+    private static void lookupNovaSkin(UUID uuid) {
+        String hex = uuid.toString().replace("-", "");
+        HttpRequest r = HttpRequest.newBuilder(URI.create(api + "/v1/nova/" + hex))
+            .timeout(Duration.ofSeconds(8)).header("User-Agent", "ORPHIX-Client").GET().build();
+        http.sendAsync(r, HttpResponse.BodyHandlers.ofByteArray()).whenComplete((resp, err) -> {
+            novaPending.remove(uuid);
+            if (err != null || resp.statusCode() != 200) { novaSkinCache.put(uuid, Optional.empty()); return; }
+            try {
+                byte[] png = resp.body();
+                Minecraft mc = Minecraft.getInstance();
+                mc.execute(() -> {
+                    try {
+                        NativeImage img = NativeImage.read(new ByteArrayInputStream(png));
+                        DynamicTexture dt = new DynamicTexture(img);
+                        ResourceLocation id = new ResourceLocation("orphix", "nova_skin/" + hex);
+                        mc.getTextureManager().register(id, dt);
+                        novaSkinCache.put(uuid, Optional.of(id));
+                    } catch (Exception e) {
+                        OrphixClient.LOG.warn("Could not load Nova Skin for {}", uuid, e);
+                        novaSkinCache.put(uuid, Optional.empty());
+                    }
+                });
+            } catch (Exception e) {
+                novaSkinCache.put(uuid, Optional.empty());
+            }
+        });
     }
 
     private static void lookup(UUID uuid) {
