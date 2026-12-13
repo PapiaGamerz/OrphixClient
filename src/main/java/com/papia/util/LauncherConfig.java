@@ -23,7 +23,7 @@ public final class LauncherConfig {
                 if (!v.isEmpty() && !v.startsWith("$")) return v;
             }
         } catch (Exception ignored) { }
-        return "2.0.0";
+        return "2.0.3";
     }
     /** GitHub repository whose Releases deliver launcher updates (see manager/Updater). */
     public static final String UPDATE_REPO = "papiagamerz/OrphixClient";

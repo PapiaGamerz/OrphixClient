@@ -50,6 +50,14 @@ public class HomePage extends BasePage {
 
     private boolean running = false;
 
+    // ── running status card ──────────────────────────────────────────────────
+    private VBox runningCard;
+    private Label runProfileLabel, runVersionLabel;
+
+    // ── update panel ─────────────────────────────────────────────────────────
+    private VBox updatePanel;
+    private Label updateVersionLabel, updateStatusLabel;
+
     private record CardRef(String name, VBox card, Node badge) {}
     private final List<CardRef> cardRefs = new ArrayList<>();
 
@@ -71,8 +79,8 @@ public class HomePage extends BasePage {
         HBox.setHgrow(main, Priority.ALWAYS);
         main.setMinWidth(0);
         main.setPadding(new Insets(6, 20, 24, 20));
-        main.getChildren().addAll(buildHero(), buildLaunchPanel(),
-            buildProfilesSection(), buildBottomRow());
+        main.getChildren().addAll(buildHero(), buildRunningCard(), buildLaunchPanel(),
+            buildUpdatePanel(), buildProfilesSection(), buildSectionsStrip(), buildBottomRow());
 
         rightColumn = new VBox(14);
         rightColumn.setPadding(new Insets(6, 20, 24, 0));
@@ -459,6 +467,127 @@ public class HomePage extends BasePage {
         }
     }
 
+    // ── running status card ─────────────────────────────────────────────────
+
+    private Region buildRunningCard() {
+        runningCard = new VBox(10);
+        runningCard.getStyleClass().add("card");
+        runningCard.setPadding(new Insets(16, 18, 16, 18));
+        runningCard.setVisible(false);
+        runningCard.setManaged(false);
+
+        Label statusBadge = new Label("RUNNING");
+        statusBadge.setStyle("-fx-background-color: #f97316; -fx-text-fill: white; -fx-font-size: 13px;"
+            + "-fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 4 12;");
+
+        runProfileLabel = Components.label("", "row-title");
+        runVersionLabel = Components.label("", "row-desc");
+
+        Button bringToFront = Components.btn("Bring to Front", "btn-small");
+        bringToFront.setGraphic(Components.icon(Icons.WINDOW, 14, "ico"));
+        bringToFront.setOnAction(e -> bringGameToFront());
+
+        HBox top = new HBox(12, statusBadge, Components.hSpacer(), bringToFront);
+        top.setAlignment(Pos.CENTER_LEFT);
+
+        Label note = Components.label("Minecraft is running independently of the launcher.", "row-desc");
+        note.setWrapText(true);
+
+        runningCard.getChildren().addAll(top, runProfileLabel, runVersionLabel, note);
+        return runningCard;
+    }
+
+    private void showRunningCard() {
+        Profile p = mw.selectedProfile;
+        if (p != null) {
+            runProfileLabel.setText(p.getName());
+            runVersionLabel.setText("Minecraft " + p.getVersion() + "  •  " + p.typeLabel());
+        }
+        runningCard.setVisible(true);
+        runningCard.setManaged(true);
+        Anim.fadeTo(runningCard, 1, 220);
+    }
+
+    private void hideRunningCard() {
+        runningCard.setVisible(false);
+        runningCard.setManaged(false);
+    }
+
+    private void bringGameToFront() {
+        if (mw.gameProcess == null || !mw.gameProcess.isAlive()) return;
+        try {
+            long pid = mw.gameProcess.pid();
+            new ProcessBuilder("powershell", "-NoProfile", "-Command",
+                "(New-Object -ComObject WScript.Shell).AppActivate(" + pid + ")")
+                .redirectErrorStream(true).start();
+        } catch (Exception ignored) {}
+    }
+
+    // ── update panel ─────────────────────────────────────────────────────────
+
+    private Region buildUpdatePanel() {
+        updatePanel = new VBox(8);
+        updatePanel.getStyleClass().add("card");
+        updatePanel.setPadding(new Insets(14, 18, 14, 18));
+
+        updateVersionLabel = Components.label(
+            "ORPHIX Launcher v" + LauncherConfig.VERSION, "row-title");
+        updateStatusLabel = Components.label("Up to date", "row-desc");
+
+        Button checkBtn = Components.btn("Check for Updates", "btn-link");
+        checkBtn.setGraphic(Components.icon(Icons.REFRESH, 13, "ico-muted"));
+        checkBtn.setOnAction(e -> {
+            updateStatusLabel.setText("Checking...");
+            mw.checkForUpdates(true);
+        });
+
+        HBox row = new HBox(12, Components.icon(Icons.VERIFIED, 18, "ico-accent"),
+            new VBox(2, updateVersionLabel, updateStatusLabel),
+            Components.hSpacer(), checkBtn);
+        row.setAlignment(Pos.CENTER_LEFT);
+
+        updatePanel.getChildren().add(row);
+        return updatePanel;
+    }
+
+    private void refreshUpdateStatus() {
+        if (updateVersionLabel == null) return;
+        updateVersionLabel.setText("ORPHIX Launcher v" + LauncherConfig.VERSION);
+        updateStatusLabel.setText("Up to date");
+    }
+
+    // ── launcher sections strip ──────────────────────────────────────────────
+
+    private Region buildSectionsStrip() {
+        HBox strip = new HBox(10);
+        strip.setAlignment(Pos.CENTER_LEFT);
+
+        strip.getChildren().addAll(
+            sectionChip("Profiles", Icons.FOLDER, "profiles"),
+            sectionChip("Mods",     Icons.EXTENSION, "mods"),
+            sectionChip("Looks",    Icons.PERSON, "looks"),
+            sectionChip("Versions", Icons.LAYERS, "explore"),
+            sectionChip("Settings", Icons.GEAR, "settings"));
+
+        VBox box = new VBox(10);
+        box.getChildren().addAll(
+            Components.label("Launcher Sections", "section-head"), strip);
+        return box;
+    }
+
+    private Node sectionChip(String label, String iconPath, String pageId) {
+        HBox chip = new HBox(8,
+            Components.icon(iconPath, 16, "ico"),
+            Components.label(label, "row-title"));
+        chip.setAlignment(Pos.CENTER_LEFT);
+        chip.getStyleClass().addAll("card", "card-hover");
+        chip.setPadding(new Insets(10, 16, 10, 14));
+        chip.setStyle("-fx-cursor: hand;");
+        chip.setOnMouseClicked(e -> mw.switchPage(pageId));
+        Anim.hoverLift(chip);
+        return chip;
+    }
+
     // ── skin menu ─────────────────────────────────────────────────────────────
 
     private void showSkinMenu() {
@@ -550,11 +679,19 @@ public class HomePage extends BasePage {
             launchBtn.setText(running ? "RUNNING" : "LAUNCHING…");
             launchBtn.setDisable(true);
             profileDd.setDisable(true);
+            if (running && runningCard != null) {
+                launchRow.setVisible(false);
+                launchRow.setManaged(false);
+                showRunningCard();
+            }
         } else {
             profileDd.setDisable(false);
             launchBtn.setDisable(false);
             launchBtn.setText(a == null ? "ADD AN ACCOUNT"
                 : p == null ? "CREATE A PROFILE" : "LAUNCH GAME");
+            launchRow.setVisible(true);
+            launchRow.setManaged(true);
+            if (runningCard != null) hideRunningCard();
         }
     }
 
@@ -940,6 +1077,7 @@ public class HomePage extends BasePage {
         mw.restoreSelection();
         refreshHero();
         refreshProfileCards();
+        refreshUpdateStatus();
         heroArt.setVisible(mw.settings.isHeroArt());
         setSection(newsBox,     mw.settings.isShowNews());
         setSection(friendsBox,  mw.settings.isShowFriends());
@@ -1067,6 +1205,7 @@ public class HomePage extends BasePage {
         lpDetail.setText("Have fun!");
         lpEta.setText("0:00");
         hideLaunchPanel(2.5);
+        showRunningCard();
     }
 
     private void showFailedState(String message) {
