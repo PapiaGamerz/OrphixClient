@@ -2,6 +2,7 @@ package com.orphix.client.screen;
 
 import com.orphix.client.OrphixClient;
 import com.orphix.client.OrphixConfig;
+import com.orphix.client.module.Emotes;
 import com.orphix.client.module.FpsPresets;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
@@ -18,7 +19,7 @@ import static com.orphix.client.screen.OrphixUi.*;
 /** ORPHIX Settings: FPS Boost, Zoom, HUD, Client and Performance. Changes save immediately. */
 public class OrphixSettingsScreen extends Screen {
 
-    private enum Tab { FPS("FPS Boost"), ZOOM("Zoom"), HUD("HUD"), PLAYER("Player"), CLIENT("Client"), PERF("Performance");
+    private enum Tab { FPS("FPS Boost"), ZOOM("Zoom"), HUD("HUD"), PLAYER("Player"), CLIENT("Client"), EMOTES("Emotes"), VOICE("Voice Chat"), PERF("Performance");
         final String label; Tab(String l) { label = l; } }
 
     private static Tab lastTab = Tab.FPS;
@@ -56,6 +57,8 @@ public class OrphixSettingsScreen extends Screen {
             case HUD -> hudTab();
             case PLAYER -> playerTab();
             case CLIENT -> clientTab();
+            case EMOTES -> emotesTab();
+            case VOICE -> voiceTab();
             case PERF -> { }
         }
     }
@@ -116,6 +119,13 @@ public class OrphixSettingsScreen extends Screen {
         toggle(cx, y, half, () -> "Memory: " + onOff(c.hudMemory), () -> c.hudMemory = !c.hudMemory);
         toggle(cx + half + 6, y, half, () -> "Zoom indicator: " + onOff(c.hudZoom), () -> c.hudZoom = !c.hudZoom);
         y += 24;
+        toggle(cx, y, half, () -> "Armor HUD: " + onOff(c.armorHud), () -> c.armorHud = !c.armorHud);
+        toggle(cx + half + 6, y, half, () -> "Crosshair: " + c.crosshairStyle, () -> {
+            String[] styles = {"default", "circle", "plus", "dot"};
+            int i = java.util.Arrays.asList(styles).indexOf(c.crosshairStyle);
+            c.crosshairStyle = styles[(i + 1) % styles.length];
+        });
+        y += 24;
         addRenderableWidget(new Slider(cx, y, cw, 0.5, 2, c.hudScale, v -> String.format("HUD scale: %d%%", Math.round(v * 100)), v -> c.hudScale = v));
     }
 
@@ -144,6 +154,27 @@ public class OrphixSettingsScreen extends Screen {
         add(o.menuBackgroundBlurriness().createButton(o, cx, y, cw));
     }
 
+    private void emotesTab() {
+        OrphixConfig c = OrphixConfig.get();
+        int y = cy + 4;
+        toggle(cx, y, cw, () -> "In-game Emotes: " + onOff(c.emotesEnabled), () -> c.emotesEnabled = !c.emotesEnabled);
+    }
+
+    private void voiceTab() {
+        OrphixConfig c = OrphixConfig.get();
+        int y = cy + 4;
+        toggle(cx, y, cw, () -> "Voice Chat: " + onOff(c.voiceEnabled), () -> c.voiceEnabled = !c.voiceEnabled);
+        y += 23;
+        toggle(cx, y, cw, () -> "Mode: " + (c.pushToTalk ? "Push to Talk" : "Voice Activation"), () -> c.pushToTalk = !c.pushToTalk);
+        y += 23;
+        var vm = com.orphix.client.voice.VoiceManager.instance();
+        if (vm != null && vm.isConnected()) {
+            toggle(cx, y, cw, () -> vm.isMuted() ? "Unmute" : "Mute", vm::toggleMute);
+            y += 23;
+            toggle(cx, y, cw, () -> vm.isDeafened() ? "Undeafen" : "Deafen", vm::toggleDeafen);
+        }
+    }
+
     // ── drawing ───────────────────────────────────────────────────────────
 
     @Override
@@ -160,6 +191,7 @@ public class OrphixSettingsScreen extends Screen {
             String rec = "Recommended for this PC: " + FpsPresets.recommended();
             g.drawString(font, rec, cx, cy + 2, ORANGE, false);
         }
+        if (tab == Tab.EMOTES) drawEmotes(g);
         if (tab == Tab.PERF) drawPerformance(g);
         super.render(g, mouseX, mouseY, partialTick);
     }
@@ -171,8 +203,24 @@ public class OrphixSettingsScreen extends Screen {
             case HUD -> "What the ORPHIX HUD shows in game";
             case PLAYER -> "Your name, badge and cape in game";
             case CLIENT -> "Menus and interface";
+            case EMOTES -> "Trigger chat emotes in game with Shift + 1-0";
+            case VOICE -> "Talk with other ORPHIX players — key: M to mute";
             case PERF -> "Live numbers from this game session";
         };
+    }
+
+    private void drawEmotes(GuiGraphics g) {
+        g.drawString(font, "Keybinds (hold Shift + number in game):", cx, cy + 32, MUTED, false);
+        String[] names = Emotes.names();
+        int bw = (cw - 6) / 2;
+        for (int i = 0; i < names.length; i++) {
+            int col = i / 5, row = i % 5;
+            int x = cx + col * (bw + 6), y = cy + 46 + row * 20;
+            panel(g, x, y, bw, 17, SURFACE, BORDER);
+            String key = "Shift+" + ((i + 1) % 10);
+            g.drawString(font, key, x + 6, y + 5, ORANGE, false);
+            g.drawString(font, names[i], x + 52, y + 5, 0xFFE8E8EC, false);
+        }
     }
 
     private void drawPerformance(GuiGraphics g) {

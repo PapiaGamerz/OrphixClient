@@ -39,6 +39,22 @@ public final class OrphixConfig {
     public String hudCorner = "TOP_LEFT"; // TOP_LEFT | TOP_RIGHT | BOTTOM_LEFT | BOTTOM_RIGHT
     public double hudScale = 1.0;
 
+    // armor HUD
+    public boolean armorHud = true;
+
+    // crosshair
+    public String crosshairStyle = "default"; // default | circle | plus | dot
+
+    // emotes
+    public boolean emotesEnabled = true;
+
+    // voice chat
+    public boolean voiceEnabled = true;
+    public boolean pushToTalk = false;
+    public int voiceInputVolume = 100;
+    public int voiceOutputVolume = 100;
+    public int voiceActivationThreshold = 30;
+
     public static OrphixConfig get() {
         if (instance == null) instance = load();
         return instance;
@@ -67,6 +83,7 @@ public final class OrphixConfig {
         hudScale = Math.max(0.5, Math.min(2, hudScale));
         if (hudCorner == null) hudCorner = "TOP_LEFT";
         if (preset == null) preset = "";
+        if (crosshairStyle == null) crosshairStyle = "default";
         return this;
     }
 

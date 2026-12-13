@@ -32,9 +32,9 @@ public class SplashScreen {
         VBox root = new VBox(20);
         root.setAlignment(Pos.CENTER);
         root.setPadding(new Insets(30));
-        root.setStyle("-fx-background-color: #0c0c0f; -fx-background-radius: 16;"
-            + "-fx-border-color: rgba(249,115,22,0.15); -fx-border-radius: 16; -fx-border-width: 1;"
-            + "-fx-effect: dropshadow(gaussian, rgba(249,115,22,0.12), 30, 0, 0, 0);");
+        root.setStyle("-fx-background-color: #0a0a1a; -fx-background-radius: 16;"
+            + "-fx-border-color: rgba(139,92,246,0.15); -fx-border-radius: 16; -fx-border-width: 1;"
+            + "-fx-effect: dropshadow(gaussian, rgba(139,92,246,0.12), 30, 0, 0, 0);");
 
         // ── Logo ────────────────────────────────────────────────────────────
         Image logoImg = AppIcon.load("/images/orphix_logo.png", 760);
@@ -53,8 +53,8 @@ public class SplashScreen {
         progressBar.setPrefWidth(280);
         progressBar.setPrefHeight(3);
         progressBar.setStyle(
-            "-fx-accent: #f97316;"
-            + "-fx-background-color: #1a1a20;"
+            "-fx-accent: #8b5cf6;"
+            + "-fx-background-color: #0e0e1e;"
             + "-fx-background-radius: 2;"
             + "-fx-border-radius: 2;"
         );

@@ -23,8 +23,8 @@ import java.nio.file.Path;
  */
 public final class InstallWizard {
 
-    private static final String BG = "#111114", SURFACE = "#16161c", BORDER = "#2a2a30",
-        TEXT = "#e8e8ec", MUTED = "#8b8b9a", ORANGE = "#f97316";
+    private static final String BG = "#0a0a1a", SURFACE = "#0e0e1e", BORDER = "#1a1830",
+        TEXT = "#eaeaf4", MUTED = "#7c7c9a", ORANGE = "#8b5cf6";
 
     private final Stage stage;
     private final Path source;

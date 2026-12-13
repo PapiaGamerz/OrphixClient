@@ -30,6 +30,12 @@ public class Settings {
     private String servicesUrl = "";
     private String orphixSession = "";
     private boolean showOnlineStatus = true;
+    private String performanceProfile = "balanced";
+    private boolean lightweight = false;
+    private boolean voiceEnabled = true;
+    private boolean pushToTalk = false;
+    private int voiceInputVolume = 100;
+    private int voiceOutputVolume = 100;
 
     public String getServicesUrl() { return servicesUrl == null ? "" : servicesUrl; }
     public void setServicesUrl(String v) { this.servicesUrl = v; }
@@ -37,6 +43,18 @@ public class Settings {
     public void setOrphixSession(String v) { this.orphixSession = v; }
     public boolean isShowOnlineStatus() { return showOnlineStatus; }
     public void setShowOnlineStatus(boolean v) { this.showOnlineStatus = v; }
+    public String getPerformanceProfile() { return performanceProfile == null ? "balanced" : performanceProfile; }
+    public void setPerformanceProfile(String v) { this.performanceProfile = v; }
+    public boolean isLightweight() { return lightweight; }
+    public void setLightweight(boolean v) { this.lightweight = v; }
+    public boolean isVoiceEnabled() { return voiceEnabled; }
+    public void setVoiceEnabled(boolean v) { this.voiceEnabled = v; }
+    public boolean isPushToTalk() { return pushToTalk; }
+    public void setPushToTalk(boolean v) { this.pushToTalk = v; }
+    public int getVoiceInputVolume() { return voiceInputVolume; }
+    public void setVoiceInputVolume(int v) { this.voiceInputVolume = v; }
+    public int getVoiceOutputVolume() { return voiceOutputVolume; }
+    public void setVoiceOutputVolume(int v) { this.voiceOutputVolume = v; }
 
     public Settings() {}
 

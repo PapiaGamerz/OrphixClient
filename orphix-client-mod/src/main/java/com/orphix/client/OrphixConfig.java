@@ -39,6 +39,13 @@ public final class OrphixConfig {
     public String hudCorner = "TOP_LEFT"; // TOP_LEFT | TOP_RIGHT | BOTTOM_LEFT | BOTTOM_RIGHT
     public double hudScale = 1.0;
 
+    // voice chat
+    public boolean voiceEnabled = true;
+    public boolean pushToTalk = false;
+    public int voiceInputVolume = 100;
+    public int voiceOutputVolume = 100;
+    public int voiceActivationThreshold = 30;
+
     public static OrphixConfig get() {
         if (instance == null) instance = load();
         return instance;

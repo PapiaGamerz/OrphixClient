@@ -31,7 +31,7 @@ public final class DiscordConnect {
         msg.setWrapText(true);
         ProgressIndicator spin = new ProgressIndicator();
         spin.setPrefSize(20, 20);
-        spin.setStyle("-fx-progress-color: #f97316;");
+        spin.setStyle("-fx-progress-color: #8b5cf6;");
         Label wait = Components.label("Opening browser...", "muted");
         Button cancel = Components.btn("Cancel");
         cancel.setOnAction(e -> { cancelled.set(true); mw.overlay.closeModal(); });

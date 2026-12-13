@@ -41,6 +41,7 @@ public final class Api {
     private final Db db;
     private final Crypto crypto;
     private final Remote remote;
+    private final VoiceRelay voice;
     private final Map<String, long[]> buckets = new ConcurrentHashMap<>();
     private HttpServer server;
 
@@ -49,6 +50,7 @@ public final class Api {
         this.db = db;
         this.crypto = new Crypto(cfg.tokenKey());
         this.remote = remote;
+        this.voice = new VoiceRelay(cfg.port() + 1);
     }
 
     public int start() throws IOException {
@@ -56,10 +58,11 @@ public final class Api {
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         server.createContext("/", this::handle);
         server.start();
+        voice.start();
         return server.getAddress().getPort();
     }
 
-    public void stop() { if (server != null) server.stop(0); }
+    public void stop() { voice.stop(); if (server != null) server.stop(0); }
 
     // ── routing ───────────────────────────────────────────────────────────
 
@@ -139,6 +142,9 @@ public final class Api {
             case "GET /v1/me/nova" -> novaGet(r, uid);
             case "POST /v1/me/redeem" -> redeem(r, uid);
             case "GET /v1/me/premium" -> json(r.ex(), 200, obj("premium", db.hasPremium(uid)));
+            case "POST /v1/voice/join" -> voiceJoin(r, uid);
+            case "POST /v1/voice/leave" -> voiceLeave(r, uid);
+            case "GET /v1/voice/room" -> voiceRoom(r, uid);
             default -> {
                 if ((mm = Pattern.compile("/v1/friends/(\\d+)(/accept|/reject)?").matcher(p)).matches()) {
                     friendAction(r, uid, Long.parseLong(mm.group(1)), mm.group(2));
@@ -621,6 +627,43 @@ public final class Api {
         ex.getResponseHeaders().set("Cache-Control", "no-store");
         ex.sendResponseHeaders(status, b.length);
         try (OutputStream os = ex.getResponseBody()) { os.write(b); }
+    }
+
+    // ── Voice Chat ────────────────────────────────────────────────────────
+
+    private void voiceJoin(Req r, long uid) throws Exception {
+        limit(r.ip() + ":voice", 20, 60_000);
+        short roomId = r.body().has("roomId") ? r.body().get("roomId").getAsShort() : 0;
+        String uuid = r.body().has("uuid") ? r.body().get("uuid").getAsString() : "";
+        if (uuid.isEmpty()) throw new HttpError(400, "Missing uuid");
+        String token = Crypto.randomToken();
+        int hash = voice.join(uid, uuid, token, roomId);
+        JsonObject res = obj("ok", true);
+        res.addProperty("token", token);
+        res.addProperty("udpPort", cfg.port() + 1);
+        res.addProperty("roomId", (int) roomId);
+        json(r.ex(), 200, res);
+    }
+
+    private void voiceLeave(Req r, long uid) throws Exception {
+        short roomId = r.body().has("roomId") ? r.body().get("roomId").getAsShort() : 0;
+        voice.leave(uid, roomId);
+        json(r.ex(), 200, obj("ok", true));
+    }
+
+    private void voiceRoom(Req r, long uid) throws Exception {
+        short roomId = Short.parseShort(r.query().getOrDefault("roomId", "0"));
+        var members = voice.roomMembers(roomId);
+        JsonArray arr = new JsonArray();
+        for (var p : members) {
+            JsonObject m = new JsonObject();
+            m.addProperty("uuid", p.uuid());
+            m.addProperty("connected", p.address() != null);
+            arr.add(m);
+        }
+        JsonObject res = obj("ok", true);
+        res.add("members", arr);
+        json(r.ex(), 200, res);
     }
 
     // test hook

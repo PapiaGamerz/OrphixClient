@@ -1,0 +1,241 @@
+package com.orphix.client.voice;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.orphix.client.OrphixClient;
+import com.orphix.client.OrphixConfig;
+import net.fabricmc.loader.api.FabricLoader;
+
+import javax.sound.sampled.*;
+import java.io.IOException;
+import java.net.*;
+import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * ORPHIX Voice Chat: captures microphone audio, sends it to the ORPHIX relay server
+ * over UDP, and plays incoming audio from other players. Uses raw PCM for now;
+ * Opus codec will be added when the native binding is bundled.
+ */
+public final class VoiceManager {
+
+    private static final AudioFormat FORMAT = new AudioFormat(24000, 16, 1, true, false);
+    private static final int FRAME_MS = 20;
+    private static final int FRAME_SAMPLES = (int)(FORMAT.getSampleRate() * FRAME_MS / 1000);
+    private static final int FRAME_BYTES = FRAME_SAMPLES * 2;
+
+    private static VoiceManager instance;
+
+    private final String api;
+    private final String localUuid;
+    private final String token;
+    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+
+    private volatile DatagramSocket socket;
+    private volatile InetSocketAddress relayAddr;
+    private volatile String voiceToken;
+    private volatile short roomId;
+    private volatile boolean connected;
+    private final AtomicBoolean muted = new AtomicBoolean(false);
+    private final AtomicBoolean deafened = new AtomicBoolean(false);
+    private final Map<Integer, Speaker> speakers = new ConcurrentHashMap<>();
+    private final Set<String> activeSpeakers = ConcurrentHashMap.newKeySet();
+
+    private Thread captureThread, receiveThread;
+    private volatile TargetDataLine mic;
+    private volatile SourceDataLine speaker;
+    private short seq = 0;
+
+    private VoiceManager(String api, String uuid, String token) {
+        this.api = api;
+        this.localUuid = uuid;
+        this.token = token;
+    }
+
+    public static VoiceManager instance() { return instance; }
+
+    public static void init() {
+        Path f = FabricLoader.getInstance().getConfigDir().resolve("orphix").resolve("cosmetics.json");
+        try {
+            if (!Files.exists(f)) return;
+            JsonObject o = JsonParser.parseString(Files.readString(f)).getAsJsonObject();
+            String apiUrl = o.has("api") ? o.get("api").getAsString().replaceAll("/+$", "") : "";
+            String uuid = o.has("uuid") ? o.get("uuid").getAsString() : "";
+            String tkn = o.has("token") ? o.get("token").getAsString() : "";
+            if (!apiUrl.isEmpty() && !uuid.isEmpty()) {
+                instance = new VoiceManager(apiUrl, uuid, tkn);
+                OrphixClient.LOG.info("ORPHIX Voice Chat initialized");
+            }
+        } catch (Exception e) {
+            OrphixClient.LOG.warn("Could not init voice chat", e);
+        }
+    }
+
+    public boolean isConnected() { return connected; }
+    public boolean isMuted() { return muted.get(); }
+    public boolean isDeafened() { return deafened.get(); }
+    public Set<String> activeSpeakers() { return activeSpeakers; }
+
+    public void toggleMute() { muted.set(!muted.get()); }
+    public void toggleDeafen() { deafened.set(!deafened.get()); }
+
+    public void joinRoom(short roomId) {
+        if (connected) leaveRoom();
+        this.roomId = roomId;
+        Thread.ofVirtual().name("orphix-voice-join").start(() -> {
+            try {
+                JsonObject body = new JsonObject();
+                body.addProperty("roomId", (int) roomId);
+                body.addProperty("uuid", localUuid);
+                HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create(api + "/v1/voice/join"))
+                    .header("Content-Type", "application/json")
+                    .header("Authorization", "Bearer " + token)
+                    .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
+                    .build();
+                HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString());
+                if (resp.statusCode() != 200) {
+                    OrphixClient.LOG.warn("Voice join failed: {}", resp.body());
+                    return;
+                }
+                JsonObject r = JsonParser.parseString(resp.body()).getAsJsonObject();
+                voiceToken = r.get("token").getAsString();
+                int udpPort = r.get("udpPort").getAsInt();
+
+                URI apiUri = URI.create(api);
+                relayAddr = new InetSocketAddress(apiUri.getHost(), udpPort);
+                socket = new DatagramSocket();
+                socket.setSoTimeout(100);
+
+                connected = true;
+                startCapture();
+                startReceive();
+                OrphixClient.LOG.info("ORPHIX Voice: joined room {}", roomId);
+            } catch (Exception e) {
+                OrphixClient.LOG.warn("Voice join error", e);
+            }
+        });
+    }
+
+    public void leaveRoom() {
+        connected = false;
+        if (captureThread != null) captureThread.interrupt();
+        if (receiveThread != null) receiveThread.interrupt();
+        if (mic != null) { mic.stop(); mic.close(); mic = null; }
+        if (speaker != null) { speaker.stop(); speaker.close(); speaker = null; }
+        if (socket != null) { socket.close(); socket = null; }
+        speakers.clear();
+        activeSpeakers.clear();
+
+        Thread.ofVirtual().name("orphix-voice-leave").start(() -> {
+            try {
+                JsonObject body = new JsonObject();
+                body.addProperty("roomId", (int) roomId);
+                HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create(api + "/v1/voice/leave"))
+                    .header("Content-Type", "application/json")
+                    .header("Authorization", "Bearer " + token)
+                    .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
+                    .build();
+                http.send(req, HttpResponse.BodyHandlers.ofString());
+            } catch (Exception ignored) {}
+        });
+    }
+
+    private void startCapture() {
+        captureThread = Thread.ofVirtual().name("orphix-voice-capture").start(() -> {
+            try {
+                mic = AudioSystem.getTargetDataLine(FORMAT);
+                mic.open(FORMAT, FRAME_BYTES * 4);
+                mic.start();
+                byte[] buf = new byte[FRAME_BYTES];
+                while (connected) {
+                    int read = mic.read(buf, 0, buf.length);
+                    if (read <= 0 || muted.get() || !connected) continue;
+                    if (isSilent(buf, read)) continue;
+                    sendAudio(buf, read);
+                }
+            } catch (LineUnavailableException e) {
+                OrphixClient.LOG.warn("Microphone unavailable", e);
+            }
+        });
+    }
+
+    private void startReceive() {
+        receiveThread = Thread.ofVirtual().name("orphix-voice-receive").start(() -> {
+            byte[] buf = new byte[1024];
+            while (connected) {
+                try {
+                    DatagramPacket pkt = new DatagramPacket(buf, buf.length);
+                    socket.receive(pkt);
+                    if (deafened.get() || pkt.getLength() < 6) continue;
+                    ByteBuffer bb = ByteBuffer.wrap(buf, 0, pkt.getLength());
+                    int speakerHash = bb.getInt();
+                    short seqNum = bb.getShort();
+                    byte[] audio = new byte[pkt.getLength() - 6];
+                    bb.get(audio);
+                    playAudio(speakerHash, audio);
+                } catch (SocketTimeoutException ignored) {
+                } catch (IOException e) {
+                    if (connected) OrphixClient.LOG.warn("Voice receive error", e);
+                }
+            }
+        });
+    }
+
+    private void sendAudio(byte[] data, int len) {
+        if (socket == null || relayAddr == null || voiceToken == null) return;
+        try {
+            ByteBuffer pkt = ByteBuffer.allocate(8 + len);
+            pkt.putInt(voiceToken.hashCode());
+            pkt.putShort(roomId);
+            pkt.putShort(seq++);
+            pkt.put(data, 0, len);
+            byte[] bytes = pkt.array();
+            socket.send(new DatagramPacket(bytes, bytes.length, relayAddr));
+        } catch (IOException e) {
+            if (connected) OrphixClient.LOG.warn("Voice send error", e);
+        }
+    }
+
+    private void playAudio(int speakerHash, byte[] audio) {
+        Speaker s = speakers.computeIfAbsent(speakerHash, k -> {
+            try {
+                SourceDataLine line = AudioSystem.getSourceDataLine(FORMAT);
+                line.open(FORMAT, FRAME_BYTES * 4);
+                line.start();
+                return new Speaker(line);
+            } catch (LineUnavailableException e) {
+                OrphixClient.LOG.warn("Speaker unavailable", e);
+                return null;
+            }
+        });
+        if (s == null) return;
+        s.line.write(audio, 0, audio.length);
+        s.lastTime = System.currentTimeMillis();
+    }
+
+    private static boolean isSilent(byte[] buf, int len) {
+        long energy = 0;
+        for (int i = 0; i < len - 1; i += 2) {
+            short sample = (short)((buf[i] & 0xFF) | (buf[i + 1] << 8));
+            energy += (long) sample * sample;
+        }
+        return energy / (len / 2) < 200;
+    }
+
+    private static final class Speaker {
+        final SourceDataLine line;
+        long lastTime;
+        Speaker(SourceDataLine line) { this.line = line; this.lastTime = System.currentTimeMillis(); }
+    }
+}

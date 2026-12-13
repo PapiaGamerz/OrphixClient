@@ -30,7 +30,7 @@ public final class CardAnimations {
         in.setDelay(Duration.millis(index * 60L));
         in.play();
 
-        DropShadow glow = new DropShadow(0, Color.web("#f97316", 0.55));
+        DropShadow glow = new DropShadow(0, Color.web("#8b5cf6", 0.55));
         card.setEffect(glow);
 
         card.setOnMouseEntered(e -> hover(card, glow, 1.04, -3, 18));
@@ -38,7 +38,7 @@ public final class CardAnimations {
     }
 
 public static void attachHover(Node card) {
-    DropShadow glow = new DropShadow(0, Color.web("#f97316", 0.55));
+    DropShadow glow = new DropShadow(0, Color.web("#8b5cf6", 0.55));
     card.setEffect(glow);
     card.setOnMouseEntered(e -> hover(card, glow, 1.04, -3, 18));
     card.setOnMouseExited(e  -> hover(card, glow, 1.00,  0,  0));

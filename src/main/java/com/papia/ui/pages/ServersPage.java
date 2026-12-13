@@ -68,18 +68,18 @@ public class ServersPage extends BasePage {
         form.setAlignment(Pos.CENTER_LEFT);
         VBox formCard = new VBox(8, form, formError);
         formCard.setPadding(new Insets(14, 16, 14, 16));
-        formCard.setStyle("-fx-background-color: #16161c; -fx-background-radius: 12;" +
-                          "-fx-border-color: #26262e; -fx-border-radius: 12;");
+        formCard.setStyle("-fx-background-color: #10102a; -fx-background-radius: 12;" +
+                          "-fx-border-color: rgba(139,92,246,0.08); -fx-border-radius: 12;");
 
         list = new VBox(10);
 
         VBox content = new VBox(18, header, formCard, list);
         content.setPadding(new Insets(28, 32, 32, 32));
-        content.setStyle("-fx-background-color: #111114;");
+        content.setStyle("-fx-background-color: #0a0a1a;");
         ScrollPane sp = new ScrollPane(content);
         sp.setFitToWidth(true);
         sp.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        sp.setStyle("-fx-background: #111114; -fx-background-color: #111114;");
+        sp.setStyle("-fx-background: #0a0a1a; -fx-background-color: #0a0a1a;");
         load();
         root = sp;
         return root;
@@ -164,7 +164,7 @@ public class ServersPage extends BasePage {
         icon.setStyle("-fx-background-color: linear-gradient(to bottom, #1e1e26, #18181e); -fx-background-radius: 12;"
             + "-fx-border-color: rgba(255,255,255,0.06); -fx-border-radius: 12;");
         Label letter = new Label(s.name.isEmpty() ? "?" : s.name.substring(0, 1).toUpperCase());
-        letter.setStyle("-fx-text-fill: #f97316; -fx-font-size: 20px; -fx-font-weight: bold;");
+        letter.setStyle("-fx-text-fill: #a78bfa; -fx-font-size: 20px; -fx-font-weight: bold;");
         icon.getChildren().add(letter);
 
         Label statusDot = new Label("●");
@@ -203,7 +203,7 @@ public class ServersPage extends BasePage {
         HBox row = new HBox(14, icon, info, stats, actions);
         row.setAlignment(Pos.CENTER_LEFT);
         row.setPadding(new Insets(12, 16, 12, 12));
-        row.setStyle("-fx-background-color: linear-gradient(to right, #141418, #111114); -fx-background-radius: 12;"
+        row.setStyle("-fx-background-color: linear-gradient(to right, #0e0e1e, #0a0a1a); -fx-background-radius: 12;"
             + "-fx-border-color: rgba(255,255,255,0.05); -fx-border-radius: 12;");
 
         if (ping) {
@@ -241,7 +241,7 @@ public class ServersPage extends BasePage {
         TextField tf = new TextField();
         tf.setPromptText(prompt);
         tf.setPrefWidth(width);
-        tf.setStyle("-fx-background-color: #1a1a20; -fx-text-fill: #e8e8ec; -fx-prompt-text-fill: #5f5f6c;" +
+        tf.setStyle("-fx-background-color: #12122a; -fx-text-fill: #e8e8ec; -fx-prompt-text-fill: #5f5f6c;" +
                     "-fx-border-color: #2a2a30; -fx-border-radius: 8; -fx-background-radius: 8;" +
                     "-fx-font-size: 13px; -fx-padding: 9 12;");
         return tf;

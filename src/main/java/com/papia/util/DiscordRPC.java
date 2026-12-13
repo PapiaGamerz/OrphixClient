@@ -1,5 +1,6 @@
 package com.papia.util;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.papia.model.Profile;
 
@@ -100,17 +101,15 @@ public final class DiscordRPC {
 
     public static void setLaunching(Profile p) {
         if (p == null) return;
-        update("Launching " + p.getName(),
-               "Minecraft " + p.getVersion(),
+        update("Launching Minecraft",
+               "On Minecraft " + p.getVersion(),
                System.currentTimeMillis() / 1000L);
     }
 
     public static void setPlaying(Profile p) {
         if (p == null) return;
         update("Playing Minecraft",
-               p.getVersion()
-               + (p.isMods() ? " • Fabric" : " • Vanilla")
-               + " | " + p.getName(),
+               "On Minecraft " + p.getVersion(),
                System.currentTimeMillis() / 1000L);
     }
 
@@ -118,9 +117,8 @@ public final class DiscordRPC {
 
     public static void setSelectedProfile(Profile p) {
         if (p == null) { setIdle(); return; }
-        update("Profile: " + p.getName(),
-               "Minecraft " + p.getVersion()
-               + (p.isMods() ? " • Fabric" : " • Vanilla"),
+        update("Selecting profile",
+               "On Minecraft " + p.getVersion(),
                startTime);
     }
 
@@ -275,6 +273,17 @@ public final class DiscordRPC {
             assets.addProperty("large_image", "logo");   // must exist in Dev Portal > Rich Presence > Art Assets
             assets.addProperty("large_text", "OrphixClient");
             activity.add("assets", assets);
+
+            JsonArray buttons = new JsonArray();
+            JsonObject websiteBtn = new JsonObject();
+            websiteBtn.addProperty("label", "Website");
+            websiteBtn.addProperty("url", "https://orphix.bond");
+            buttons.add(websiteBtn);
+            JsonObject discordBtn = new JsonObject();
+            discordBtn.addProperty("label", "Discord Server");
+            discordBtn.addProperty("url", LauncherConfig.DISCORD_URL);
+            buttons.add(discordBtn);
+            activity.add("buttons", buttons);
 
             args.add("activity", activity);
         }

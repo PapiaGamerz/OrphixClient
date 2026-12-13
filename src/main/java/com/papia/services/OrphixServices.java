@@ -67,6 +67,26 @@ public class OrphixServices {
 
     public boolean linked() { return configured() && !settings.getOrphixSession().isBlank(); }
 
+    public boolean isReachable() {
+        try {
+            HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl() + "/v1/health"))
+                .timeout(Duration.ofSeconds(5))
+                .GET().build();
+            HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
+            return res.statusCode() / 100 == 2;
+        } catch (Exception e) {
+            try {
+                HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl()))
+                    .timeout(Duration.ofSeconds(5))
+                    .GET().build();
+                HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
+                return res.statusCode() / 100 != 5;
+            } catch (Exception ignored) {
+                return false;
+            }
+        }
+    }
+
     // ── Discord linking ───────────────────────────────────────────────────
 
     public LinkStart startLink() throws IOException {
@@ -255,8 +275,15 @@ public class OrphixServices {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("Interrupted", e);
+        } catch (java.net.ConnectException e) {
+            throw new ServiceException(0, "Could not connect to ORPHIX services at " + baseUrl()
+                + ". The server may be offline or unreachable.");
+        } catch (java.net.http.HttpTimeoutException e) {
+            throw new ServiceException(0, "ORPHIX services timed out (" + baseUrl()
+                + "). Check your connection or try again later.");
         } catch (IOException e) {
-            throw new ServiceException(0, "Could not reach ORPHIX services. Check your connection.");
+            throw new ServiceException(0, "Could not reach ORPHIX services: " + e.getMessage()
+                + ". Check your connection.");
         }
         JsonElement json;
         try { json = r.body().isBlank() ? new JsonObject() : JsonParser.parseString(r.body()); }

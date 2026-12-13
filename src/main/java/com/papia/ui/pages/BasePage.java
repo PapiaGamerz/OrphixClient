@@ -26,16 +26,16 @@ public abstract class BasePage {
 
     // ── Palette constants (kept for older pages) ──────────────────────────────
 
-    protected static final String BG       = "#111114";
-    protected static final String SURFACE  = "#16161c";
-    protected static final String SURFACE2 = "#1a1a20";
-    protected static final String BORDER   = "rgba(255,255,255,.08)";
-    protected static final String BORDER2  = "rgba(255,255,255,.14)";
-    protected static final String CYAN     = "#f97316";
-    protected static final String TEXT     = "#e8e8ec";
-    protected static final String MUTED    = "#8b8b9a";
-    protected static final String DANGER   = "#ff6b6b";
-    protected static final String SUCCESS  = "#3fb950";
+    protected static final String BG       = "#0a0a1a";
+    protected static final String SURFACE  = "#0e0e1e";
+    protected static final String SURFACE2 = "#12122a";
+    protected static final String BORDER   = "rgba(139,92,246,.08)";
+    protected static final String BORDER2  = "rgba(139,92,246,.15)";
+    protected static final String CYAN     = "#8b5cf6";
+    protected static final String TEXT     = "#eaeaf4";
+    protected static final String MUTED    = "#7c7c9a";
+    protected static final String DANGER   = "#ef4444";
+    protected static final String SUCCESS  = "#22c55e";
 
     // ── Shared helpers (now backed by the stylesheet) ─────────────────────────
 

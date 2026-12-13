@@ -2,6 +2,7 @@ package com.orphix.client.hud;
 
 import com.orphix.client.OrphixConfig;
 import com.orphix.client.module.Zoom;
+import com.orphix.client.voice.VoiceHud;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 
@@ -46,5 +47,9 @@ public class OrphixHud {
             g.drawString(font, s, x + 6, y + 3 + i * lineH, s.startsWith("ZOOM") ? 0xFFF97316 : s.startsWith("\ue0f0") ? 0xFFFFFFFF : 0xFFE8E8EC, true);
         }
         g.pose().popPose();
+
+        // voice chat indicator
+        if (c.voiceEnabled && mc.screen == null)
+            VoiceHud.render(g, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
     }
 }

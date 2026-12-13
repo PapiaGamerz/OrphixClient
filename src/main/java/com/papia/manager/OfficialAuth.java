@@ -158,12 +158,19 @@ public final class OfficialAuth {
                     stage.initModality(Modality.WINDOW_MODAL);
                 }
                 stage.setTitle("Sign in with Microsoft");
-                stage.setScene(new Scene(view, 480, 680));
+                stage.setScene(new Scene(view, 520, 720));
                 stage.setOnHidden(e -> {
                     if (!closingInternally && !started.get() && !cancelled)
                         fail("The sign-in window was closed before finishing.");
                 });
+                stage.setAlwaysOnTop(true);
                 stage.show();
+                stage.toFront();
+                stage.requestFocus();
+                // drop alwaysOnTop after focus is established so it doesn't block other windows
+                javafx.animation.PauseTransition dropTop = new javafx.animation.PauseTransition(javafx.util.Duration.millis(800));
+                dropTop.setOnFinished(ev -> stage.setAlwaysOnTop(false));
+                dropTop.play();
                 engine.load(authUrl);
             } catch (Throwable t) {
                 fail("Could not open the sign-in window (" + t.getMessage()
@@ -204,7 +211,14 @@ public final class OfficialAuth {
             Thread t = new Thread(() -> {
                 try {
                     Result r = finish(code);
-                    if (!cancelled) Platform.runLater(() -> onSuccess.accept(r));
+                    if (!cancelled) Platform.runLater(() -> {
+                        onSuccess.accept(r);
+                        // bring the launcher window back to front after sign-in
+                        if (stage != null && stage.getOwner() instanceof javafx.stage.Stage owner) {
+                            owner.toFront();
+                            owner.requestFocus();
+                        }
+                    });
                 } catch (AuthException e) {
                     fail(e.getMessage());
                 } catch (Exception e) {

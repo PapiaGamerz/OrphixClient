@@ -229,6 +229,56 @@ public final class SkinTools {
         return out;
     }
 
+    /**
+     * Render one front-facing body part as a transparent pixel-art image.
+     * Part names: head, body, rightArm, leftArm, rightLeg, leftLeg.
+     * Used by the animated home-page skin preview so limbs can swing separately.
+     */
+    public static Image renderPart(Skin skin, String part, int scale) {
+        if (skin == null || scale < 1) throw new IllegalArgumentException("Invalid skin or scale.");
+        PixelReader src = skin.image.getPixelReader();
+
+        int width;
+        int height = 12;
+        int sx, sy, overlayX, overlayY;
+        boolean baseOpaque = true;
+
+        switch (part) {
+            case "head" -> {
+                width = 8; height = 8;
+                sx = 8; sy = 8; overlayX = 40; overlayY = 8;
+            }
+            case "body" -> {
+                width = 8;
+                sx = 20; sy = 20; overlayX = 20; overlayY = 36;
+            }
+            case "rightArm" -> {
+                width = skin.slim ? 3 : 4;
+                sx = 44; sy = 20; overlayX = 44; overlayY = 36;
+            }
+            case "leftArm" -> {
+                width = skin.slim ? 3 : 4;
+                sx = 36; sy = 52; overlayX = 52; overlayY = 52;
+            }
+            case "rightLeg" -> {
+                width = 4;
+                sx = 4; sy = 20; overlayX = 4; overlayY = 36;
+            }
+            case "leftLeg" -> {
+                width = 4;
+                sx = 20; sy = 52; overlayX = 4; overlayY = 52;
+            }
+            default -> throw new IllegalArgumentException("Unknown skin part: " + part);
+        }
+
+        WritableImage out = new WritableImage(width * scale, height * scale);
+        PixelWriter dst = out.getPixelWriter();
+
+        blit(src, dst, sx, sy, width, height, 0, 0, scale, baseOpaque);
+        blit(src, dst, overlayX, overlayY, width, height, 0, 0, scale, false);
+        return out;
+    }
+
     // ── 2D front render (used on the home page) ───────────────────────────────
 
     public static Image renderFront(Skin skin, int s) {

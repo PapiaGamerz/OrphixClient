@@ -48,11 +48,11 @@ public class ModsPage extends BasePage {
     private static final int    PAGE = 20;
 
     private static final String CARD =
-        "-fx-background-color: #16161c; -fx-background-radius: 12;" +
+        "-fx-background-color: #10102a; -fx-background-radius: 12;" +
         "-fx-border-color: rgba(255,255,255,.07); -fx-border-radius: 12;";
     private static final String CARD_HOVER =
-        "-fx-background-color: #1a1a20; -fx-background-radius: 12;" +
-        "-fx-border-color: rgba(249,115,22,.38); -fx-border-radius: 12;";
+        "-fx-background-color: #12122a; -fx-background-radius: 12;" +
+        "-fx-border-color: rgba(139,92,246,.38); -fx-border-radius: 12;";
 
     private static final String[][] CATS = {
         {"All", ""}, {"Optimization", "optimization"}, {"Utility", "utility"},
@@ -117,11 +117,11 @@ public class ModsPage extends BasePage {
         ScrollPane scroll = new ScrollPane();
         scroll.setFitToWidth(true);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scroll.setStyle("-fx-background: #111114; -fx-background-color: #111114;");
+        scroll.setStyle("-fx-background: #0a0a1a; -fx-background-color: #0a0a1a;");
 
         content = new VBox(18);
         content.setPadding(new Insets(28, 32, 32, 32));
-        content.setStyle("-fx-background-color: #111114;");
+        content.setStyle("-fx-background-color: #0a0a1a;");
 
         // header
         HBox header = new HBox(16);
@@ -162,14 +162,14 @@ public class ModsPage extends BasePage {
         HBox tabs = new HBox(6, tabBrowse, tabInstalled);
         tabs.setPadding(new Insets(5));
         tabs.setMaxWidth(Region.USE_PREF_SIZE);
-        tabs.setStyle("-fx-background-color: #16161c; -fx-background-radius: 11;" +
+        tabs.setStyle("-fx-background-color: #10102a; -fx-background-radius: 11;" +
                       "-fx-border-color: rgba(255,255,255,.07); -fx-border-radius: 11;");
 
         // ── browse pane ───────────────────────────────────────────────────
         searchField = new TextField();
         searchField.setPromptText("Search mods (Sodium, Lithium, Iris...)");
         searchField.setStyle(
-            "-fx-background-color: #1a1a20; -fx-text-fill: #e8e8ec;" +
+            "-fx-background-color: #12122a; -fx-text-fill: #e8e8ec;" +
             "-fx-prompt-text-fill: #6e7681;" +
             "-fx-border-color: rgba(255,255,255,.14); -fx-border-radius: 9;" +
             "-fx-background-radius: 9; -fx-font-size: 13px; -fx-padding: 11 14;");
@@ -290,7 +290,7 @@ public class ModsPage extends BasePage {
         pickerSection.getChildren().clear();
 
         Label step = new Label("STEP 1");
-        step.setStyle("-fx-text-fill: #f97316; -fx-font-size: 11px; -fx-font-weight: bold;");
+        step.setStyle("-fx-text-fill: #a78bfa; -fx-font-size: 11px; -fx-font-weight: bold;");
         Label h = new Label("Choose a profile");
         h.setStyle("-fx-text-fill: white; -fx-font-size: 20px; -fx-font-weight: bold;");
         Label s = new Label("Mods are installed per profile, so pick the Fabric profile you want to add mods to.");
@@ -340,7 +340,7 @@ public class ModsPage extends BasePage {
         Button pick = new Button("Select profile");
         pick.setMaxWidth(Double.MAX_VALUE);
         pick.setStyle(
-            "-fx-background-color: rgba(249,115,22,.12); -fx-text-fill: #f97316;" +
+            "-fx-background-color: rgba(139,92,246,.12); -fx-text-fill: #a78bfa;" +
             "-fx-font-weight: bold; -fx-font-size: 12px; -fx-background-radius: 8;" +
             "-fx-cursor: hand; -fx-padding: 8 12;");
         pick.setOnAction(e -> selectProfile(p));
@@ -603,7 +603,7 @@ public class ModsPage extends BasePage {
         Label hl = new Label("Mod details");
         hl.setStyle("-fx-text-fill: #8b8b9a; -fx-font-size: 12px; -fx-font-weight: bold;");
         Button close = new Button("✕");
-        close.setStyle("-fx-background-color: #1a1a20; -fx-text-fill: #e8e8ec;" +
+        close.setStyle("-fx-background-color: #12122a; -fx-text-fill: #e8e8ec;" +
                        "-fx-background-radius: 8; -fx-cursor: hand; -fx-padding: 5 10;");
         close.setOnAction(e -> closeDrawer());
         HBox top = new HBox(hl, hSpacer(), close);
@@ -726,7 +726,7 @@ public class ModsPage extends BasePage {
                     iv.setPreserveRatio(true);
                     iv.setSmooth(true);
                     StackPane box = new StackPane(iv);
-                    box.setStyle("-fx-background-color: #16161c; -fx-background-radius: 12;");
+                    box.setStyle("-fx-background-color: #10102a; -fx-background-radius: 12;");
                     Rectangle clip = new Rectangle();
                     clip.widthProperty().bind(box.widthProperty());
                     clip.heightProperty().bind(box.heightProperty());
@@ -748,7 +748,7 @@ public class ModsPage extends BasePage {
             }
         }
         String client = str(proj, "client_side", null), server = str(proj, "server_side", null);
-        if (client != null) chips.getChildren().add(badge("Client: " + client, "#f97316", "rgba(249,115,22,.12)"));
+        if (client != null) chips.getChildren().add(badge("Client: " + client, "#a78bfa", "rgba(139,92,246,.12)"));
         if (server != null) chips.getChildren().add(badge("Server: " + server, "#d29922", "rgba(210,153,34,.12)"));
         if (!chips.getChildren().isEmpty()) extra.getChildren().add(chips);
 
@@ -1312,7 +1312,7 @@ public class ModsPage extends BasePage {
     private StackPane iconPane(double s, String letter) {
         StackPane p = new StackPane();
         p.setMinSize(s, s); p.setPrefSize(s, s); p.setMaxSize(s, s);
-        p.setStyle("-fx-background-color: #1a1a20; -fx-background-radius: 10;");
+        p.setStyle("-fx-background-color: #12122a; -fx-background-radius: 10;");
         Label l = new Label(letter);
         l.setStyle("-fx-text-fill: #8b8b9a; -fx-font-weight: bold; -fx-font-size: " + (int) (s * 0.4) + "px;");
         p.getChildren().add(l);
@@ -1385,7 +1385,7 @@ public class ModsPage extends BasePage {
         l.setStyle("-fx-text-fill: #6e7681; -fx-font-size: 11px;");
         VBox b = new VBox(2, v, l);
         b.setPadding(new Insets(10, 14, 10, 14));
-        b.setStyle("-fx-background-color: #16161c; -fx-background-radius: 10;");
+        b.setStyle("-fx-background-color: #10102a; -fx-background-radius: 10;");
         HBox.setHgrow(b, Priority.ALWAYS);
         b.setMaxWidth(Double.MAX_VALUE);
         return b;
@@ -1407,7 +1407,7 @@ public class ModsPage extends BasePage {
     }
 
     private void styleCombo(ComboBox<String> box) {
-        box.setStyle("-fx-background-color: #1a1a20; -fx-border-color: rgba(255,255,255,.14);" +
+        box.setStyle("-fx-background-color: #12122a; -fx-border-color: rgba(255,255,255,.14);" +
                      "-fx-border-radius: 9; -fx-background-radius: 9;");
         box.setCellFactory(lv -> darkCell());
         box.setButtonCell(darkCell());
@@ -1418,22 +1418,22 @@ public class ModsPage extends BasePage {
             @Override protected void updateItem(String item, boolean empty) {
                 super.updateItem(item, empty);
                 setText(empty ? null : item);
-                setStyle("-fx-text-fill: #e8e8ec; -fx-background-color: #1a1a20;");
+                setStyle("-fx-text-fill: #e8e8ec; -fx-background-color: #12122a;");
             }
         };
     }
 
     private String tabStyle(boolean active) {
-        return "-fx-background-color: " + (active ? "rgba(249,115,22,.13)" : "transparent") + ";" +
-               "-fx-text-fill: " + (active ? "#f97316" : "#8b8b9a") + ";" +
+        return "-fx-background-color: " + (active ? "rgba(139,92,246,.13)" : "transparent") + ";" +
+               "-fx-text-fill: " + (active ? "#a78bfa" : "#7c7c9a") + ";" +
                "-fx-font-weight: bold; -fx-font-size: 13px; -fx-background-radius: 8;" +
                "-fx-cursor: hand; -fx-padding: 8 18;";
     }
 
     private String chipStyle(boolean on) {
-        return "-fx-background-color: " + (on ? "rgba(249,115,22,.16)" : "#16161c") + ";" +
-               "-fx-text-fill: " + (on ? "#f97316" : "#8b8b9a") + ";" +
-               "-fx-border-color: " + (on ? "rgba(249,115,22,.4)" : "rgba(255,255,255,.08)") + ";" +
+        return "-fx-background-color: " + (on ? "rgba(139,92,246,.16)" : "#10102a") + ";" +
+               "-fx-text-fill: " + (on ? "#a78bfa" : "#7c7c9a") + ";" +
+               "-fx-border-color: " + (on ? "rgba(139,92,246,.4)" : "rgba(255,255,255,.08)") + ";" +
                "-fx-border-radius: 14; -fx-background-radius: 14;" +
                "-fx-font-size: 11px; -fx-font-weight: bold; -fx-cursor: hand; -fx-padding: 5 12;";
     }

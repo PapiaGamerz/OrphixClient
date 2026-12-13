@@ -6,15 +6,13 @@ import com.orphix.client.hud.OrphixHud;
 import com.orphix.client.module.Zoom;
 import com.orphix.client.screen.OrphixButton;
 import com.orphix.client.screen.OrphixSettingsScreen;
+import com.orphix.client.voice.VoiceManager;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
-import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.resources.ResourceLocation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,18 +22,21 @@ public class OrphixClient implements ClientModInitializer {
 
     public static final Logger LOG = LoggerFactory.getLogger("ORPHIX");
     private static final String CATEGORY = "key.categories.orphix";
-    private static KeyMapping zoomKey, settingsKey;
+    private static KeyMapping zoomKey, settingsKey, voiceMuteKey;
     private static boolean zoomWasDown;
 
     @Override
     public void onInitializeClient() {
         OrphixConfig.get();
         Cosmetics.init();
+        VoiceManager.init();
 
         zoomKey = KeyBindingHelper.registerKeyBinding(
             new KeyMapping("key.orphix.zoom", InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_C, CATEGORY));
         settingsKey = KeyBindingHelper.registerKeyBinding(
             new KeyMapping("key.orphix.settings", InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_SHIFT, CATEGORY));
+        voiceMuteKey = KeyBindingHelper.registerKeyBinding(
+            new KeyMapping("key.orphix.voice_mute", InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_M, CATEGORY));
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             boolean down = zoomKey.isDown();
@@ -43,17 +44,14 @@ public class OrphixClient implements ClientModInitializer {
             zoomWasDown = down;
             while (settingsKey.consumeClick())
                 if (mc.screen == null) mc.setScreen(new OrphixSettingsScreen(null));
+            while (voiceMuteKey.consumeClick()) {
+                VoiceManager vm = VoiceManager.instance();
+                if (vm != null && vm.isConnected()) vm.toggleMute();
+            }
         });
 
         OrphixHud hud = new OrphixHud();
         HudRenderCallback.EVENT.register((g, tickDelta) -> hud.render(g));
-
-        // "ORPHIX Settings" button in the pause menu
-        ScreenEvents.AFTER_INIT.register((mc, screen, w, h) -> {
-            if (screen instanceof PauseScreen)
-                Screens.getButtons(screen).add(new OrphixButton(6, 6, 110, 18, "ORPHIX Settings",
-                    () -> mc.setScreen(new OrphixSettingsScreen(screen))));
-        });
 
         LOG.info("ORPHIX Client {} ready (profile: {})", version(), profileName());
     }

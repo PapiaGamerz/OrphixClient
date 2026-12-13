@@ -30,8 +30,7 @@ public class HomePage extends BasePage {
 
     private HeroArt heroArt;
     private Label heroKicker, heroUser, heroMeta;
-    private StackPane heroBody;
-    private String bodyKey = "\0";
+    private Label statusDot, statusText;
     private Button launchBtn, profileDd;
     private HBox launchRow, diskWarn;
     private Label diskLabel;
@@ -76,31 +75,27 @@ public class HomePage extends BasePage {
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scroll.getStyleClass().add("edge-to-edge");
 
+        // The Home page is intentionally a single, full-width canvas like a
+        // modern game launcher. MainWindow's existing top navigation remains
+        // untouched; only the content area below it is redesigned.
         VBox main = new VBox(20);
-        HBox.setHgrow(main, Priority.ALWAYS);
+        main.setFillWidth(true);
         main.setMinWidth(0);
-        main.setPadding(new Insets(6, 20, 24, 20));
-        main.getChildren().addAll(buildHero(), buildRunningCard(), buildLaunchPanel(),
-            buildUpdatePanel(), buildProfilesSection(), buildSectionsStrip(), buildBottomRow());
+        main.setMaxWidth(Double.MAX_VALUE);
+        main.setPadding(new Insets(10, 22, 28, 22));
+        main.getChildren().addAll(
+            buildHero(),
+            buildRunningCard(),
+            buildLaunchPanel(),
+            buildQuickStats(),
+            buildUpdatePanel(),
+            buildProfilesSection(),
+            buildSectionsStrip(),
+            buildBottomRow(),
+            buildCommunityStrip()
+        );
 
-        rightColumn = new VBox(14);
-        rightColumn.setPadding(new Insets(6, 20, 24, 0));
-        rightColumn.setMinWidth(240);
-        rightColumn.setPrefWidth(260);
-        rightColumn.setMaxWidth(280);
-        rightColumn.getChildren().addAll(
-            buildDiscordCard(), buildStoreCard(), buildPartnersSection());
-
-        HBox content = new HBox(0, main, rightColumn);
-        content.setAlignment(Pos.TOP_LEFT);
-
-        scroll.widthProperty().addListener((obs, o, w) -> {
-            boolean wide = w.doubleValue() >= 900;
-            rightColumn.setVisible(wide);
-            rightColumn.setManaged(wide);
-        });
-
-        scroll.setContent(content);
+        scroll.setContent(main);
         root = scroll;
 
         mw.onProfileChanged(() -> { refreshHero(); updateCardSelection(); });
@@ -115,43 +110,55 @@ public class HomePage extends BasePage {
     private Region buildHero() {
         StackPane hero = new StackPane();
         hero.getStyleClass().add("hero");
-        hero.setMinHeight(320);
-        hero.setPrefHeight(380);
-        hero.setMaxHeight(420);
+        hero.setMinHeight(340);
+        hero.setPrefHeight(420);
+        hero.setMaxHeight(500);
         Components.clipRounded(hero, 18);
 
         heroArt = new HeroArt(7);
+        heroArt.loadBackground(mw.pm.getDataRoot());
         Region shade = new Region();
         shade.getStyleClass().add("hero-shade");
         Region shadeB = new Region();
         shadeB.getStyleClass().add("hero-shade-bottom");
 
-        // Clickable character: opens the skin menu
-        heroBody = new StackPane();
-        heroBody.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
-        heroBody.setStyle("-fx-cursor: hand;");
-        heroBody.setOnMouseClicked(e -> { SoundFX.click(); showSkinMenu(); });
-        StackPane.setAlignment(heroBody, Pos.BOTTOM_RIGHT);
-        StackPane.setMargin(heroBody, new Insets(0, 48, 0, 0));
+        ImageView logo = new ImageView();
+        try {
+            logo.setImage(new Image(
+                getClass().getResourceAsStream("/images/orphix_logo.png")));
+        } catch (Exception ignored) {}
+        logo.setFitHeight(28);
+        logo.setPreserveRatio(true);
+        logo.setSmooth(true);
+        logo.setMouseTransparent(true);
 
         heroKicker = Components.label("", "kicker");
-        heroKicker.setStyle("-fx-text-fill: #f97316; -fx-font-size: 12px; -fx-font-weight: bold; -fx-letter-spacing: 2;");
+        heroKicker.setStyle("-fx-text-fill: #a78bfa; -fx-font-size: 12px; -fx-font-weight: bold;");
         heroVersion = new Label("");
         heroVersion.getStyleClass().add("hero-version");
         heroUser   = Components.label("", "hero-user");
         heroMeta   = Components.label("", "hero-meta");
 
-        launchBtn = Components.btn("Launch", "btn-cta");
-        launchBtn.setPrefSize(200, 52);
-        launchBtn.setMinHeight(52);
-        launchBtn.setGraphic(Components.icon(Icons.PLAY, 20, "ico-dark"));
-        launchBtn.setGraphicTextGap(10);
-        Anim.hoverScale(launchBtn, 1.03);
+        statusDot = new Label();
+        statusDot.setMinSize(8, 8);
+        statusDot.setMaxSize(8, 8);
+        statusDot.setStyle("-fx-background-color: #22c55e; -fx-background-radius: 4;");
+        statusText = Components.label("Ready to play", "row-desc");
+        statusText.setStyle("-fx-text-fill: rgba(255,255,255,0.65); -fx-font-size: 12px;");
+        HBox statusRow = new HBox(8, statusDot, statusText);
+        statusRow.setAlignment(Pos.CENTER_LEFT);
+
+        launchBtn = Components.btn("Launch", "btn-cta-glow");
+        launchBtn.setPrefSize(240, 56);
+        launchBtn.setMinHeight(56);
+        launchBtn.setGraphic(Components.icon(Icons.PLAY, 22, "ico-dark"));
+        launchBtn.setGraphicTextGap(12);
+        Anim.hoverScale(launchBtn, 1.04);
         launchBtn.setOnAction(e -> { SoundFX.launch(); onLaunchClicked(); });
 
         profileDd = Components.iconBtn(Icons.CHEVRON, "btn-cta-side");
-        profileDd.setPrefHeight(52);
-        profileDd.setMinHeight(52);
+        profileDd.setPrefHeight(54);
+        profileDd.setMinHeight(54);
         profileDd.setGraphic(Components.icon(Icons.CHEVRON, 18, "ico-dark"));
         profileDd.setOnAction(e -> { SoundFX.click(); showProfileMenu(); });
 
@@ -182,13 +189,16 @@ public class HomePage extends BasePage {
         diskWarn.setVisible(false);
         diskWarn.setManaged(false);
 
-        VBox info = new VBox(10, heroKicker, heroVersion, heroUser, heroMeta, launchRow, quickActions, diskWarn);
+        VBox info = new VBox(8,
+            logo, heroKicker, heroVersion, heroUser, heroMeta,
+            statusRow, new Region() {{ setMinHeight(4); }},
+            launchRow, quickActions, diskWarn);
         info.setAlignment(Pos.BOTTOM_LEFT);
-        info.setPadding(new Insets(28, 32, 28, 32));
-        info.setMaxWidth(560);
+        info.setPadding(new Insets(28, 40, 32, 40));
+        info.setMaxWidth(640);
         StackPane.setAlignment(info, Pos.BOTTOM_LEFT);
 
-        hero.getChildren().addAll(heroArt, shade, shadeB, heroBody, info);
+        hero.getChildren().addAll(heroArt, shade, shadeB, info);
         return hero;
     }
 
@@ -211,7 +221,7 @@ public class HomePage extends BasePage {
         HBox.setHgrow(titles, Priority.ALWAYS);
 
         lpPercent = new Label("0%");
-        lpPercent.setStyle("-fx-text-fill: #f97316; -fx-font-size: 24px; -fx-font-weight: bold;");
+        lpPercent.setStyle("-fx-text-fill: #a78bfa; -fx-font-size: 24px; -fx-font-weight: bold;");
 
         HBox head = new HBox(12, titles, lpPercent);
         head.setAlignment(Pos.CENTER_LEFT);
@@ -256,13 +266,13 @@ public class HomePage extends BasePage {
 
     private static Label statValue() {
         Label l = new Label("—");
-        l.setStyle("-fx-text-fill: #e8e8ec; -fx-font-size: 13px; -fx-font-weight: bold;");
+        l.setStyle("-fx-text-fill: #eaeaf4; -fx-font-size: 13px; -fx-font-weight: bold;");
         return l;
     }
 
     private static VBox statBlock(String caption, Label value) {
         Label c = new Label(caption);
-        c.setStyle("-fx-text-fill: #8b8b9a; -fx-font-size: 10px; -fx-font-weight: bold;");
+        c.setStyle("-fx-text-fill: #7c7c9a; -fx-font-size: 10px; -fx-font-weight: bold;");
         VBox b = new VBox(2, c, value);
         b.setMinWidth(0);
         return b;
@@ -385,7 +395,7 @@ public class HomePage extends BasePage {
             trackClip.heightProperty().bind(heightProperty());
             setClip(trackClip);
 
-            fill.setStyle("-fx-background-color: linear-gradient(to right, #f97316, #ea580c);"
+            fill.setStyle("-fx-background-color: linear-gradient(to right, #7c3aed, #6d28d9);"
                         + "-fx-background-radius: 6;");
             fill.setAlignment(Pos.CENTER_LEFT);
             fill.setMinHeight(H);
@@ -469,6 +479,58 @@ public class HomePage extends BasePage {
         }
     }
 
+    // ── quick stats strip ───────────────────────────────────────────────────
+
+    private HBox quickStatsRow;
+
+    private Region buildQuickStats() {
+        quickStatsRow = new HBox(10);
+        quickStatsRow.setAlignment(Pos.CENTER_LEFT);
+        return quickStatsRow;
+    }
+
+    private void refreshQuickStats() {
+        if (quickStatsRow == null) return;
+        quickStatsRow.getChildren().clear();
+
+        int profileCount = mw.pm.listProfiles().size();
+        int accountCount = mw.accounts.all().size();
+
+        long ramMb = com.papia.model.Settings.totalMemoryMb();
+        String ramText = ramMb > 0 ? String.format("%.0f GB", ramMb / 1024.0) : "—";
+
+        String perfProfile = mw.settings.getPerformanceProfile();
+        String perfLabel = switch (perfProfile) {
+            case "low" -> "Low-End";
+            case "high" -> "High Performance";
+            default -> "Balanced";
+        };
+
+        quickStatsRow.getChildren().addAll(
+            quickStatTile(String.valueOf(profileCount), "PROFILES", Icons.FOLDER),
+            quickStatTile(String.valueOf(accountCount), "ACCOUNTS", Icons.PERSON),
+            quickStatTile(ramText, "SYSTEM RAM", Icons.MEMORY),
+            quickStatTile(perfLabel, "PERF MODE", Icons.SPEED)
+        );
+
+        VBox svcTile = quickStatTile(mw.services.linked() ? "Connected" : "Not linked", "ORPHIX", Icons.SHIELD);
+        quickStatsRow.getChildren().add(svcTile);
+    }
+
+    private VBox quickStatTile(String value, String label, String iconPath) {
+        Label v = new Label(value);
+        v.setStyle("-fx-text-fill: #eaeaf4; -fx-font-size: 18px; -fx-font-weight: 900;");
+        HBox valueRow = new HBox(8, Components.icon(iconPath, 16, "ico-accent"), v);
+        valueRow.setAlignment(Pos.CENTER_LEFT);
+        Label l = new Label(label);
+        l.setStyle("-fx-text-fill: #7c7c9a; -fx-font-size: 10px; -fx-font-weight: bold;");
+        VBox tile = new VBox(4, valueRow, l);
+        tile.getStyleClass().add("stat-tile");
+        tile.setMinWidth(100);
+        HBox.setHgrow(tile, Priority.ALWAYS);
+        return tile;
+    }
+
     // ── running status card ─────────────────────────────────────────────────
 
     private Region buildRunningCard() {
@@ -479,7 +541,7 @@ public class HomePage extends BasePage {
         runningCard.setManaged(false);
 
         Label statusBadge = new Label("RUNNING");
-        statusBadge.setStyle("-fx-background-color: #f97316; -fx-text-fill: white; -fx-font-size: 13px;"
+        statusBadge.setStyle("-fx-background-color: #7c3aed; -fx-text-fill: white; -fx-font-size: 13px;"
             + "-fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 4 12;");
 
         runProfileLabel = Components.label("", "row-title");
@@ -489,7 +551,11 @@ public class HomePage extends BasePage {
         bringToFront.setGraphic(Components.icon(Icons.WINDOW, 14, "ico"));
         bringToFront.setOnAction(e -> bringGameToFront());
 
-        HBox top = new HBox(12, statusBadge, Components.hSpacer(), bringToFront);
+        Button stopGame = Components.btn("Stop Game", "btn-danger", "btn-small");
+        stopGame.setGraphic(Components.icon(Icons.CLOSE, 14, "ico-danger"));
+        stopGame.setOnAction(e -> stopRunningGame());
+
+        HBox top = new HBox(12, statusBadge, Components.hSpacer(), bringToFront, stopGame);
         top.setAlignment(Pos.CENTER_LEFT);
 
         Label note = Components.label("Minecraft is running independently of the launcher.", "row-desc");
@@ -523,6 +589,12 @@ public class HomePage extends BasePage {
                 "(New-Object -ComObject WScript.Shell).AppActivate(" + pid + ")")
                 .redirectErrorStream(true).start();
         } catch (Exception ignored) {}
+    }
+
+    private void stopRunningGame() {
+        if (mw.gameProcess == null || !mw.gameProcess.isAlive()) return;
+        mw.gameProcess.destroyForcibly();
+        mw.overlay.toast("Minecraft stopped.", false);
     }
 
     // ── update panel ─────────────────────────────────────────────────────────
@@ -602,18 +674,13 @@ public class HomePage extends BasePage {
             items.add(Overlay.Item.of(Icons.FOLDER, "Reset Skin", () -> {
                 try {
                     SkinTools.reset(mw, a);
-                    onSkinChanged();
+                    refreshHero();
                 } catch (Exception ex) {
                     mw.overlay.toast("Could not reset skin: " + ex.getMessage(), true);
                 }
             }));
         }
-        mw.overlay.menu(heroBody, true, items.toArray(new Overlay.Item[0]));
-    }
-
-    private void onSkinChanged() {
-        bodyKey = "\0";   // force the hero character to re-render
-        refreshHero();
+        mw.overlay.menu(launchBtn, true, items.toArray(new Overlay.Item[0]));
     }
 
     private void showProfileMenu() {
@@ -642,40 +709,33 @@ public class HomePage extends BasePage {
         SavedAccount a = mw.accounts.active();
         Profile p = mw.selectedProfile;
 
-        heroKicker.setText(a == null ? "NO ACCOUNT SELECTED" : "✦ JAVA EDITION");
+        heroKicker.setText(a == null ? "NO ACCOUNT SELECTED" : "JAVA EDITION");
         if (p != null) {
             heroVersion.setText(p.getVersion() + " " + p.typeLabel());
         } else {
             heroVersion.setText("No Profile");
         }
-        heroUser.setText(a == null ? "Add an account"
-            : a.username + "  ·  " + (p != null ? "Ready to play" : "Select a profile"));
-
-        // key includes the custom-skin timestamp so a new skin re-renders the body
-        String key = a == null ? "" : a.id + "|" + SkinTools.stamp(mw, a);
-        if (!key.equals(bodyKey)) {
-            bodyKey = key;
-            heroBody.getChildren().clear();
-            if (a != null) {
-                ImageView iv = new ImageView();
-                iv.setFitHeight(240);
-                iv.setPreserveRatio(true);
-                iv.setSmooth(false);
-
-                heroBody.getChildren().add(iv);
-                // custom skin -> Microsoft account skin -> Steve; loaded off the FX thread
-                Thread.ofVirtual().start(() -> {
-                    SkinTools.Skin skin = SkinTools.resolve(mw, a);
-                    Platform.runLater(() -> {
-                        if (skin != null) iv.setImage(SkinTools.renderFront(skin, 8));
-                        Anim.fadeTo(iv, 1, 250);
-                    });
-                });
-            }
-        }
+        heroUser.setText(a == null ? "Add an account to get started"
+            : "Welcome back, " + a.username);
 
         heroMeta.setText(p == null ? "No profile selected"
-            : "ORPHIX Client  ·  " + (p.isMods() ? "Modded" : p.typeLabel()));
+            : "ORPHIX Client  ·  " + (p.isMods() ? "Modded" : p.typeLabel())
+              + "  ·  " + p.getName());
+
+        if (running) {
+            statusDot.setStyle("-fx-background-color: #a78bfa; -fx-background-radius: 4;");
+            statusText.setText("Minecraft is running");
+        } else if (a == null) {
+            statusDot.setStyle("-fx-background-color: #8b8b9a; -fx-background-radius: 4;");
+            statusText.setText("No account linked");
+        } else if (p == null) {
+            statusDot.setStyle("-fx-background-color: #d29922; -fx-background-radius: 4;");
+            statusText.setText("Select a profile to play");
+        } else {
+            statusDot.setStyle("-fx-background-color: #22c55e; -fx-background-radius: 4;");
+            statusText.setText("Ready to play");
+        }
+
         updateLaunchButton();
     }
 
@@ -763,7 +823,7 @@ public class HomePage extends BasePage {
         card.setStyle("-fx-cursor: hand;");
 
         Label icon = new Label(p.getName().isEmpty() ? "?" : p.getName().substring(0, 1).toUpperCase());
-        String tint = p.getIcon() != null && p.getIcon().matches("#[0-9a-fA-F]{6}") ? p.getIcon() : "#f97316";
+        String tint = p.getIcon() != null && p.getIcon().matches("#[0-9a-fA-F]{6}") ? p.getIcon() : "#7c3aed";
         icon.setMinSize(38, 38);
         icon.setAlignment(Pos.CENTER);
         icon.setStyle("-fx-background-color: " + tint + "; -fx-background-radius: 10; -fx-text-fill: white;"
@@ -943,17 +1003,17 @@ public class HomePage extends BasePage {
         }
     }
 
-    private static final String NEWS_CARD = "-fx-background-color: #16161c; -fx-background-radius: 14;" +
-        "-fx-border-color: #26262e; -fx-border-radius: 14; -fx-cursor: hand;";
-    private static final String NEWS_CARD_HOVER = "-fx-background-color: #1a1a20; -fx-background-radius: 14;" +
-        "-fx-border-color: #f97316; -fx-border-radius: 14; -fx-cursor: hand;";
+    private static final String NEWS_CARD = "-fx-background-color: #10102a; -fx-background-radius: 14;" +
+        "-fx-border-color: rgba(139,92,246,0.08); -fx-border-radius: 14; -fx-cursor: hand;";
+    private static final String NEWS_CARD_HOVER = "-fx-background-color: #12122e; -fx-background-radius: 14;" +
+        "-fx-border-color: rgba(139,92,246,0.4); -fx-border-radius: 14; -fx-cursor: hand;";
 
     private Region newsSkeleton() {
         Region r = new Region();
         r.setPrefHeight(200);
         r.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(r, Priority.ALWAYS);
-        r.setStyle("-fx-background-color: #16161c; -fx-background-radius: 14;");
+        r.setStyle("-fx-background-color: #10102a; -fx-background-radius: 14;");
         return r;
     }
 
@@ -963,7 +1023,7 @@ public class HomePage extends BasePage {
         img.setMinHeight(imgH);
         img.setPrefHeight(imgH);
         img.setMaxHeight(imgH);
-        img.setStyle("-fx-background-color: linear-gradient(to bottom right, #2a1a0a, #16161c);");
+        img.setStyle("-fx-background-color: linear-gradient(to bottom right, #1a1040, #10102a);");
         if (!n.imageUrl().isBlank()) {
             ImageView iv = new ImageView(new Image(n.imageUrl(), 480, 0, true, true, true));
             iv.setPreserveRatio(true);
@@ -972,11 +1032,11 @@ public class HomePage extends BasePage {
             img.getChildren().add(iv);
         }
         Region shade = new Region();
-        shade.setStyle("-fx-background-color: linear-gradient(to bottom, transparent 45%, rgba(22,22,28,0.95));");
+        shade.setStyle("-fx-background-color: linear-gradient(to bottom, transparent 45%, rgba(16,16,42,0.95));");
         shade.setMouseTransparent(true);
         boolean snap = "snapshot".equals(n.type());
         Label badge = new Label(snap ? "SNAPSHOT" : n.type().isBlank() ? "NEWS" : n.type().toUpperCase());
-        badge.setStyle("-fx-background-color: " + (snap ? "rgba(251,191,36,.9)" : "#f97316") + "; -fx-text-fill: "
+        badge.setStyle("-fx-background-color: " + (snap ? "rgba(251,191,36,.9)" : "#7c3aed") + "; -fx-text-fill: "
             + (snap ? "#1a1200" : "white") + "; -fx-font-size: 10px; -fx-font-weight: bold;"
             + "-fx-background-radius: 6; -fx-padding: 3 8;");
         StackPane.setAlignment(badge, Pos.TOP_LEFT);
@@ -992,9 +1052,9 @@ public class HomePage extends BasePage {
         Label title = new Label(n.title());
         title.setWrapText(true);
         title.setMaxHeight(38);
-        title.setStyle("-fx-text-fill: #e8e8ec; -fx-font-size: 13px; -fx-font-weight: bold;");
+        title.setStyle("-fx-text-fill: #eaeaf4; -fx-font-size: 13px; -fx-font-weight: bold;");
         Label date = new Label(n.date() + (n.version().isBlank() ? "" : "  ·  Java Edition " + n.version()));
-        date.setStyle("-fx-text-fill: #8b8b9a; -fx-font-size: 11px;");
+        date.setStyle("-fx-text-fill: #7c7c9a; -fx-font-size: 11px;");
         VBox text = new VBox(6, title, date);
         text.setPadding(new Insets(10, 12, 12, 12));
 
@@ -1077,6 +1137,31 @@ public class HomePage extends BasePage {
                 PartnersPage.card(mw, list.get(i)));
     }
 
+    // ── full-width community / extras strip ───────────────────────────────────
+
+    private Region buildCommunityStrip() {
+        FlowPane strip = new FlowPane(14, 14);
+        strip.setAlignment(Pos.TOP_LEFT);
+        strip.setPrefWrapLength(900);
+
+        Node discord = buildDiscordCard();
+        Node store = buildStoreCard();
+        Node partners = buildPartnersSection();
+
+        for (Node node : List.of(discord, store, partners)) {
+            if (node instanceof Region region) {
+                region.setPrefWidth(280);
+                region.setMinWidth(220);
+                region.setMaxWidth(380);
+            }
+        }
+
+        // Supporting destinations stay available below the main hero instead
+        // of occupying a narrow right-hand rail.
+        strip.getChildren().addAll(discord, store, partners);
+        return strip;
+    }
+
     // ── lifecycle ─────────────────────────────────────────────────────────────
 
     @Override
@@ -1084,6 +1169,7 @@ public class HomePage extends BasePage {
         mw.restoreSelection();
         refreshHero();
         refreshProfileCards();
+        refreshQuickStats();
         refreshUpdateStatus();
         heroArt.setVisible(mw.settings.isHeroArt());
         setSection(newsBox,     mw.settings.isShowNews());
@@ -1127,7 +1213,10 @@ public class HomePage extends BasePage {
                                 + "). Sign in again in Accounts for online play.", true));
                     }
                 }
-                if (profile.isMods()) writeCosmetics(profile, acct);
+                if (profile.isMods()) {
+                    writeCosmetics(profile, acct);
+                    writeSkinForGame(profile, acct);
+                }
                 Process proc = mw.lm.launch(profile, mw.settings,
                     (st, msg, pct) -> Platform.runLater(() -> {
                         appendLog(msg);
@@ -1195,11 +1284,32 @@ public class HomePage extends BasePage {
                 try { cape = mw.services.me().equipped(); } catch (Exception ignored) { }
             }
             o.addProperty("cape", cape);
+            String session = mw.services.linked() ? mw.settings.getOrphixSession() : "";
+            if (session != null && !session.isBlank()) o.addProperty("token", session);
             java.nio.file.Path f = mw.pm.gameDir(profile.getName()).resolve("config").resolve("orphix").resolve("cosmetics.json");
             java.nio.file.Files.createDirectories(f.getParent());
             java.nio.file.Files.writeString(f, o.toString());
         } catch (Exception e) {
             System.err.println("[HomePage] cosmetics.json: " + e.getMessage());
+        }
+    }
+
+    private void writeSkinForGame(Profile profile, SavedAccount acct) {
+        try {
+            java.nio.file.Path skinSrc = SkinTools.skinFile(mw, acct);
+            if (!java.nio.file.Files.isRegularFile(skinSrc)) return;
+            java.nio.file.Path configDir = mw.pm.gameDir(profile.getName())
+                .resolve("config").resolve("orphix");
+            java.nio.file.Files.createDirectories(configDir);
+            java.nio.file.Path dest = configDir.resolve("local-skin.png");
+            java.nio.file.Files.copy(skinSrc, dest,
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            SkinTools.Skin skin = SkinTools.read(skinSrc.toFile());
+            java.nio.file.Path meta = configDir.resolve("local-skin.json");
+            String json = "{\"slim\":" + (skin != null && skin.slim) + "}";
+            java.nio.file.Files.writeString(meta, json);
+        } catch (Exception e) {
+            System.err.println("[HomePage] local-skin: " + e.getMessage());
         }
     }
 
@@ -1216,7 +1326,7 @@ public class HomePage extends BasePage {
 
     private void showFailedState(String message) {
         lpTitle.setText("Launch failed");
-        lpTitle.setStyle("-fx-text-fill: #ff6b6b;");
+        lpTitle.setStyle("-fx-text-fill: #ef4444;");
         lpDetail.setText(message == null ? "" : message);
         lpPercent.setText("!");
         lpBar.setIndeterminate();

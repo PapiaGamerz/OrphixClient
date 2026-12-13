@@ -9,6 +9,7 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.*;
+import javafx.scene.layout.Pane;
 import javafx.scene.layout.*;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
@@ -21,12 +22,14 @@ import java.nio.file.Path;
 public class SettingsPage extends BasePage {
 
     private ComboBox<String> ramMax, ramMin, resolution;
-    private TextField jvmArgs, javaPath;
+    private TextField jvmArgs, javaPath, servicesUrlField;
     private Components.Toggle keepOpen, animations, heroArt,
                                showNews, showPartners, showFriends,
-                               discordRpc;
+                               discordRpc, lightweightMode;
     private Label saved, gameDirLabel;
     private boolean loading = false;
+    private String selectedPerfProfile = "balanced";
+    private VBox perfLowEnd, perfBalanced, perfHigh;
 
     public SettingsPage(MainWindow mw) { super(mw); }
 
@@ -74,6 +77,9 @@ public class SettingsPage extends BasePage {
 
         jvmArgs  = field("-XX:+UseG1GC");
         javaPath = field("Auto (bundled runtime)");
+        servicesUrlField = field("https://orphix.bond");
+        servicesUrlField.setPrefWidth(300);
+        lightweightMode = toggle();
 
         Button browse = Components.btn("Browse", "btn-small");
         browse.setOnAction(e -> {
@@ -113,6 +119,9 @@ public class SettingsPage extends BasePage {
             : "Memory given to Minecraft";
 
         content.getChildren().addAll(header,
+            buildSystemInfo(),
+            buildPerformanceProfiles(),
+
             section("General",
                 row("Latest news",
                     "Show Minecraft news on the home page", showNews),
@@ -128,6 +137,9 @@ public class SettingsPage extends BasePage {
                 row("Animations",
                     "Page transitions, hover effects and dropdown motion",
                     animations),
+                row("Lightweight mode",
+                    "Disable glow effects, background blur, and heavy animations for low-end PCs",
+                    lightweightMode),
                 row("Hero artwork",
                     "Draw the Minecraft landscape behind the launch area",
                     heroArt)),
@@ -137,6 +149,15 @@ public class SettingsPage extends BasePage {
                     "Show what you're doing in Discord — profile name, " +
                     "version, and play time",
                     discordRpc)),
+
+            section("ORPHIX Services",
+                row("Backend URL",
+                    "The ORPHIX API endpoint for capes, friends, Discord linking, and online features. "
+                    + "Leave blank to use the default (" + LauncherConfig.SERVICES_URL + ")",
+                    servicesUrlField),
+                row("Connection status",
+                    "Current endpoint: " + mw.services.baseUrl(),
+                    buildServicesTestButton())),
 
             section("Minecraft",
                 row("Resolution",
@@ -189,10 +210,10 @@ public class SettingsPage extends BasePage {
         // Wire toggles
         for (Components.Toggle t : java.util.List.of(
                 showNews, showPartners, showFriends,
-                animations, heroArt, keepOpen, discordRpc))
+                animations, heroArt, keepOpen, discordRpc, lightweightMode))
             t.selectedProperty().addListener((o, a, b) -> commit());
 
-        for (TextField tf : java.util.List.of(jvmArgs, javaPath)) {
+        for (TextField tf : java.util.List.of(jvmArgs, javaPath, servicesUrlField)) {
             tf.setOnAction(e -> commit());
             tf.focusedProperty().addListener(
                 (o, a, focused) -> { if (!focused) commit(); });
@@ -248,7 +269,11 @@ public class SettingsPage extends BasePage {
         showPartners.setSelected(s.isShowPartners());
         showFriends.setSelected(s.isShowFriends());
         discordRpc.setSelected(s.isDiscordRpc());
+        lightweightMode.setSelected(s.isLightweight());
+        servicesUrlField.setText(s.getServicesUrl());
         gameDirLabel.setText(mw.pm.getDataRoot().toString());
+        selectedPerfProfile = s.getPerformanceProfile();
+        updatePerfSelection();
         loading = false;
     }
 
@@ -283,7 +308,15 @@ public class SettingsPage extends BasePage {
         s.setShowPartners(showPartners.isSelected());
         s.setShowFriends(showFriends.isSelected());
         s.setDiscordRpc(discordRpc.isSelected());
+        s.setLightweight(lightweightMode.isSelected());
+        s.setServicesUrl(servicesUrlField.getText().trim());
+        s.setPerformanceProfile(selectedPerfProfile);
         Anim.enabled = s.isAnimations();
+        if (mw.stage.getScene() != null && mw.stage.getScene().getRoot() != null) {
+            var rootClasses = mw.stage.getScene().getRoot().getStyleClass();
+            if (s.isLightweight()) { if (!rootClasses.contains("lightweight")) rootClasses.add("lightweight"); }
+            else rootClasses.remove("lightweight");
+        }
 
         // Apply Discord RPC toggle immediately
         if (discordRpc.isSelected()) {
@@ -349,6 +382,28 @@ public class SettingsPage extends BasePage {
         c.setValue(val);
     }
 
+    private Node buildServicesTestButton() {
+        Button test = Components.btn("Test connection", "btn-small");
+        test.setOnAction(e -> {
+            test.setDisable(true);
+            test.setText("Testing...");
+            Thread.ofVirtual().start(() -> {
+                boolean ok = mw.services.isReachable();
+                javafx.application.Platform.runLater(() -> {
+                    test.setDisable(false);
+                    if (ok) {
+                        test.setText("Connected ✓");
+                        mw.overlay.toast("ORPHIX Services are reachable at " + mw.services.baseUrl(), false);
+                    } else {
+                        test.setText("Failed ✕");
+                        mw.overlay.toast("Could not reach ORPHIX Services. Check the URL and your connection.", true);
+                    }
+                });
+            });
+        });
+        return test;
+    }
+
     private Node updatesButton() {
         javafx.scene.control.Button b = Components.btn("Check for updates", "btn-small");
         b.setOnAction(e -> mw.checkForUpdates(true));
@@ -410,5 +465,134 @@ public class SettingsPage extends BasePage {
             }
         } catch (Throwable ignored) {}
         return -1;
+    }
+
+    private Region buildSystemInfo() {
+        long ramMb = systemRamMb();
+        int cpus = Runtime.getRuntime().availableProcessors();
+        String os = System.getProperty("os.name") + " " + System.getProperty("os.arch");
+        String java = "Java " + System.getProperty("java.version");
+
+        HBox tiles = new HBox(10);
+        tiles.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        if (ramMb > 0) tiles.getChildren().add(statTile(String.format("%.0f GB", ramMb / 1024.0), "RAM"));
+        tiles.getChildren().add(statTile(cpus + " Cores", "CPU"));
+        tiles.getChildren().add(statTile(java, "RUNTIME"));
+        tiles.getChildren().add(statTile(os, "SYSTEM"));
+
+        VBox box = new VBox(10);
+        box.getChildren().addAll(Components.label("System Hardware", "section-head"), tiles);
+        return box;
+    }
+
+    private VBox statTile(String value, String label) {
+        Label v = new Label(value);
+        v.getStyleClass().add("stat-value");
+        v.setStyle("-fx-font-size: 16px;");
+        Label l = new Label(label);
+        l.getStyleClass().add("stat-label");
+        VBox tile = new VBox(4, v, l);
+        tile.getStyleClass().add("stat-tile");
+        tile.setMinWidth(120);
+        HBox.setHgrow(tile, javafx.scene.layout.Priority.ALWAYS);
+        return tile;
+    }
+
+    private Region buildPerformanceProfiles() {
+        VBox box = new VBox(10);
+        Label head = Components.label("Performance Profile", "section-head");
+        Label sub = Components.label(
+            "Choose a preset that matches your hardware. This adjusts RAM, JVM flags, and recommended in-game settings.",
+            "row-desc");
+        sub.setWrapText(true);
+
+        perfLowEnd = perfCard("low",
+            "Low-End Mode", Icons.SHIELD,
+            "Optimized for older PCs with limited RAM and CPU. Reduces memory usage and disables heavy JVM features.",
+            "2G RAM · Minimal GC", "perf-badge-green");
+        perfBalanced = perfCard("balanced",
+            "Balanced", Icons.TUNE,
+            "Good balance of visuals and performance. Works well on most modern PCs.",
+            "4G RAM · G1GC Optimized", "perf-badge-yellow");
+        perfHigh = perfCard("high",
+            "High Performance", Icons.BOLT,
+            "Maximum resources for powerful hardware. Higher memory, aggressive GC tuning, faster chunk loading.",
+            "6G+ RAM · Parallel GC", "perf-badge-orange");
+
+        HBox cards = new HBox(12, perfLowEnd, perfBalanced, perfHigh);
+        cards.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+
+        box.getChildren().addAll(head, sub, cards);
+        return box;
+    }
+
+    private VBox perfCard(String id, String title, String iconPath,
+                          String desc, String specs, String badgeClass) {
+        VBox card = new VBox(8);
+        card.getStyleClass().add("perf-card");
+        card.setMinWidth(180);
+        card.setMaxWidth(260);
+        HBox.setHgrow(card, javafx.scene.layout.Priority.ALWAYS);
+
+        Pane icon = Components.icon(iconPath, 22, "ico-accent");
+        Label t = new Label(title);
+        t.getStyleClass().add("perf-title");
+        HBox top = new HBox(10, icon, t);
+        top.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+
+        Label d = new Label(desc);
+        d.getStyleClass().add("perf-desc");
+        d.setWrapText(true);
+
+        Label badge = new Label(specs);
+        badge.getStyleClass().addAll("perf-badge", badgeClass);
+
+        card.getChildren().addAll(top, d, badge);
+        card.setOnMouseClicked(e -> {
+            SoundFX.click();
+            selectPerfProfile(id);
+        });
+        Anim.hoverLift(card);
+        return card;
+    }
+
+    private void selectPerfProfile(String id) {
+        selectedPerfProfile = id;
+        updatePerfSelection();
+
+        long sys = systemRamMb();
+        switch (id) {
+            case "low" -> {
+                setCombo(ramMax, "2G", "2G");
+                setCombo(ramMin, "512M", "512M");
+                jvmArgs.setText("-XX:+UseSerialGC -XX:MaxGCPauseMillis=20");
+            }
+            case "balanced" -> {
+                String max = sys > 8192 ? "4G" : "3G";
+                setCombo(ramMax, max, "4G");
+                setCombo(ramMin, "1G", "1G");
+                jvmArgs.setText("-XX:+UseG1GC -XX:G1NewSizePercent=20 -XX:G1ReservePercent=20 -XX:MaxGCPauseMillis=50 -XX:G1HeapRegionSize=32M");
+            }
+            case "high" -> {
+                String max = sys > 16384 ? "8G" : "6G";
+                setCombo(ramMax, max, "6G");
+                setCombo(ramMin, "2G", "2G");
+                jvmArgs.setText("-XX:+UseG1GC -XX:G1NewSizePercent=30 -XX:G1ReservePercent=20 -XX:MaxGCPauseMillis=30 -XX:G1HeapRegionSize=32M -XX:+ParallelRefProcEnabled -XX:+AlwaysPreTouch");
+            }
+        }
+        commit();
+    }
+
+    private void updatePerfSelection() {
+        for (VBox card : java.util.List.of(perfLowEnd, perfBalanced, perfHigh)) {
+            card.getStyleClass().remove("perf-card-selected");
+        }
+        VBox target = switch (selectedPerfProfile) {
+            case "low" -> perfLowEnd;
+            case "high" -> perfHigh;
+            default -> perfBalanced;
+        };
+        target.getStyleClass().add("perf-card-selected");
+        Anim.pulse(target);
     }
 }

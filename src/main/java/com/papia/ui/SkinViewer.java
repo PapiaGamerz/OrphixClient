@@ -7,6 +7,9 @@ import javafx.scene.PerspectiveCamera;
 import javafx.scene.SceneAntialiasing;
 import javafx.scene.SubScene;
 import javafx.scene.image.Image;
+import javafx.scene.image.PixelReader;
+import javafx.scene.image.PixelWriter;
+import javafx.scene.image.WritableImage;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
 import javafx.scene.paint.PhongMaterial;
@@ -18,25 +21,27 @@ import javafx.scene.transform.Rotate;
 /** Rotatable 3D Minecraft player preview. Drag with the mouse to rotate. */
 public class SkinViewer extends StackPane {
 
-    static CullFace CULL = CullFace.FRONT;
+    // Render both sides so the rear skin faces are never discarded by winding/culling differences.
+    private static final CullFace CULL = CullFace.NONE;
     private final Group model = new Group();
     private final Rotate rotY = new Rotate(25, Rotate.Y_AXIS);
     private final Rotate rotX = new Rotate(-8, Rotate.X_AXIS);
     private final AnimationTimer spin;
     private boolean dragging;
-    private double lastX;
+    private double lastX, lastY;
+    private final PerspectiveCamera cam;
 
     public SkinViewer() {
         Group world = new Group(model, new AmbientLight(Color.WHITE));
         model.getTransforms().addAll(rotX, rotY);
 
         SubScene sub = new SubScene(world, 300, 380, true, SceneAntialiasing.BALANCED);
-        PerspectiveCamera cam = new PerspectiveCamera(true);
+        cam = new PerspectiveCamera(true);
         cam.setFieldOfView(30);
         cam.setNearClip(0.1);
         cam.setFarClip(1000);
         cam.setTranslateZ(-85);
-        cam.setTranslateY(-2);   // model spans y -18..14: keep it centred
+        cam.setTranslateY(-2);
         sub.setCamera(cam);
         sub.setFill(Color.TRANSPARENT);
         sub.widthProperty().bind(widthProperty());
@@ -44,61 +49,94 @@ public class SkinViewer extends StackPane {
         getChildren().add(sub);
 
         setStyle("-fx-cursor: move;");
-        setOnMousePressed(e -> { dragging = true; lastX = e.getSceneX(); });
+        setOnMousePressed(e -> { dragging = true; lastX = e.getSceneX(); lastY = e.getSceneY(); });
         setOnMouseDragged(e -> {
             rotY.setAngle(rotY.getAngle() + (e.getSceneX() - lastX) * 0.8);
+            double newXAngle = rotX.getAngle() + (e.getSceneY() - lastY) * 0.5;
+            rotX.setAngle(Math.max(-45, Math.min(45, newXAngle)));
             lastX = e.getSceneX();
+            lastY = e.getSceneY();
         });
         setOnMouseReleased(e -> dragging = false);
 
+        setOnScroll(e -> {
+            double z = cam.getTranslateZ() + e.getDeltaY() * 0.15;
+            cam.setTranslateZ(Math.max(-150, Math.min(-40, z)));
+        });
+
         spin = new AnimationTimer() {
-            @Override public void handle(long now) {
-                if (!dragging && !model.getChildren().isEmpty())
-                    rotY.setAngle(rotY.getAngle() + 0.6);
-            }
+            @Override public void handle(long now) { }
         };
-        spin.start();
     }
 
     public void dispose() { spin.stop(); }
 
     public void clear() { model.getChildren().clear(); }
 
+    public void resetView() {
+        rotY.setAngle(25);
+        rotX.setAngle(-8);
+        cam.setTranslateZ(-85);
+    }
+
     public void setSkin(SkinTools.Skin skin) {
         model.getChildren().clear();
         if (skin == null) return;
 
-        PhongMaterial base = new PhongMaterial(Color.WHITE);
-        base.setDiffuseMap(SkinTools.upscale(SkinTools.opaque(skin.image), 8));
-        PhongMaterial over = new PhongMaterial(Color.WHITE);
-        over.setDiffuseMap(SkinTools.upscale(skin.image, 8));
+        Image composited = composite(skin.image);
+        PhongMaterial mat = new PhongMaterial(Color.WHITE);
+        mat.setDiffuseMap(SkinTools.upscale(composited, 8));
 
         int aw = skin.slim ? 3 : 4;
         double ax = 4 + aw / 2.0;
 
-        // base layers first
         model.getChildren().addAll(
-            box(0, -14, 0, 8, 8, 8, 0, 0, 0, base),            // head: -18..-10, sits on the body
-            box(0, -4, 0, 8, 12, 4, 0, 16, 16, base),          // body
-            box(-ax, -4, 0, aw, 12, 4, 0, 40, 16, base),       // right arm
-            box(ax, -4, 0, aw, 12, 4, 0, 32, 48, base),        // left arm
-            box(-2, 8, 0, 4, 12, 4, 0, 0, 16, base),           // right leg: 2..14, right under the body
-            box(2, 8, 0, 4, 12, 4, 0, 16, 48, base));          // left leg
-        // overlay layers after (so transparency blends over the base)
-        model.getChildren().addAll(
-            box(0, -14, 0, 8, 8, 8, 0.5, 32, 0, over),         // hat
-            box(0, -4, 0, 8, 12, 4, 0.25, 16, 32, over),       // jacket
-            box(-ax, -4, 0, aw, 12, 4, 0.25, 40, 32, over),    // right sleeve
-            box(ax, -4, 0, aw, 12, 4, 0.25, 48, 48, over),     // left sleeve
-            box(-2, 8, 0, 4, 12, 4, 0.25, 0, 32, over),        // right pants
-            box(2, 8, 0, 4, 12, 4, 0.25, 0, 48, over));        // left pants
+            box(0, -14, 0, 8, 8, 8, 0, 0, 0, mat),
+            box(0, -4, 0, 8, 12, 4, 0, 16, 16, mat),
+            box(-ax, -4, 0, aw, 12, 4, 0, 40, 16, mat),
+            box(ax, -4, 0, aw, 12, 4, 0, 32, 48, mat),
+            box(-2, 8, 0, 4, 12, 4, 0, 0, 16, mat),
+            box(2, 8, 0, 4, 12, 4, 0, 16, 48, mat));
+    }
+
+    private static Image composite(Image src) {
+        int w = (int) src.getWidth(), h = (int) src.getHeight();
+        PixelReader pr = src.getPixelReader();
+        WritableImage out = new WritableImage(w, h);
+        PixelWriter pw = out.getPixelWriter();
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                pw.setArgb(x, y, pr.getArgb(x, y) | 0xFF000000);
+        int[][] map = {
+            {32, 0, 0, 0, 32, 16},
+            {16, 32, 16, 16, 24, 16},
+            {40, 32, 40, 16, 16, 16},
+            {48, 48, 32, 48, 16, 16},
+            {0, 32, 0, 16, 16, 16},
+            {0, 48, 16, 48, 16, 16},
+        };
+        for (int[] m : map) {
+            for (int dy = 0; dy < m[5]; dy++)
+                for (int dx = 0; dx < m[4]; dx++) {
+                    int sx = m[0] + dx, sy = m[1] + dy;
+                    if (sx >= w || sy >= h) continue;
+                    int argb = pr.getArgb(sx, sy);
+                    if ((argb >>> 24) > 0)
+                        pw.setArgb(m[2] + dx, m[3] + dy, argb | 0xFF000000);
+                }
+        }
+        return out;
     }
 
     /** Box whose UVs follow the Minecraft skin layout (origin u,v on a 64x64 texture). */
     private MeshView box(double cx, double cy, double cz,
                          double w, double h, double d, double inf,
                          int u, int v, PhongMaterial mat) {
-        float hx = (float) (w / 2 + inf), hy = (float) (h / 2 + inf), hz = (float) (d / 2 + inf);
+        // Expand outer layers only in X/Z. Do not expand vertically: that made
+        // the jacket/sleeve texture intrude into the neck/head area.
+        float hx = (float) (w / 2 + inf);
+        float hy = (float) (h / 2);
+        float hz = (float) (d / 2 + inf);
         int iw = (int) w, ih = (int) h, id = (int) d;
 
         // corners per face: TL, TR, BR, BL (as seen from outside)
@@ -135,11 +173,12 @@ public class SkinViewer extends StackPane {
                 pts[(f * 4 + k) * 3 + 1] = c[f][k][1];
                 pts[(f * 4 + k) * 3 + 2] = c[f][k][2];
             }
-            // inset by half a texel of the 8x texture so filtering never pulls in neighbouring
-            // skin pixels (that bleed was the "glitter" on edges while spinning)
+
+            // Half-texel inset avoids sampling neighbouring skin pixels.
             float e = 0.5f / (64f * 8f);
             float x0 = uv[f][0] / 64f + e, y0 = uv[f][1] / 64f + e;
-            float x1 = (uv[f][0] + uv[f][2]) / 64f - e, y1 = (uv[f][1] + uv[f][3]) / 64f - e;
+            float x1 = (uv[f][0] + uv[f][2]) / 64f - e;
+            float y1 = (uv[f][1] + uv[f][3]) / 64f - e;
             float[] t = {x0, y0, x1, y0, x1, y1, x0, y1};
             System.arraycopy(t, 0, tex, f * 8, 8);
 
@@ -156,7 +195,6 @@ public class SkinViewer extends StackPane {
 
         MeshView mv = new MeshView(mesh);
         mv.setMaterial(mat);
-        // draw outward faces only: two-sided see-through overlays z-fought with the base layer
         mv.setCullFace(CULL);
         mv.setTranslateX(cx);
         mv.setTranslateY(cy);

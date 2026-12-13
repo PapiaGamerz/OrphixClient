@@ -16,7 +16,7 @@ public class ConsolePage extends BasePage {
     public Region build() {
         VBox content = new VBox(16);
         content.setPadding(new Insets(28, 32, 28, 32));
-        content.setStyle("-fx-background-color: #111114;");
+        content.setStyle("-fx-background-color: #0a0a1a;");
         VBox.setVgrow(content, Priority.ALWAYS);
 
         // Header
@@ -32,10 +32,10 @@ public class ConsolePage extends BasePage {
         output.setEditable(false);
         output.setText("— Launch Minecraft to see output here —\n");
         output.setStyle(
-            "-fx-background-color: #16161c; -fx-text-fill: #9fafbf;" +
+            "-fx-background-color: #10102a; -fx-text-fill: #9fafbf;" +
             "-fx-font-family: 'Cascadia Code', 'Fira Code', Consolas, monospace; -fx-font-size: 12px;" +
             "-fx-border-color: rgba(255,255,255,.08); -fx-border-radius: 10; -fx-background-radius: 10;" +
-            "-fx-control-inner-background: #16161c;"
+            "-fx-control-inner-background: #10102a;"
         );
         VBox.setVgrow(output, Priority.ALWAYS);
 

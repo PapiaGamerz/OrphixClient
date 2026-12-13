@@ -10,7 +10,10 @@ import com.papia.tray.TrayManager;
 import com.papia.ui.pages.*;
 import com.papia.util.DiscordRPC;
 import com.papia.util.LauncherConfig;
+import javafx.animation.KeyFrame;
+import javafx.animation.KeyValue;
 import javafx.animation.PauseTransition;
+import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -22,6 +25,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
+import javafx.scene.effect.DropShadow;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
@@ -42,11 +46,6 @@ import java.util.Map;
 
 public class MainWindow {
 
-    /**
-     * Logo image path inside src/main/resources.
-     * Jodi tomar image "src/main/resources/images/orphix_32.png" e thake,
-     * tahole "/images/orphix_32.png" hobe.
-     */
     public static final String LOGO_PATH = "/images/orphix_32.png";
 
     public static Image logoImage;
@@ -65,19 +64,20 @@ public class MainWindow {
     public Overlay overlay;
 
     private final Map<String, BasePage>  pages        = new LinkedHashMap<>();
-    /** Built page roots (filled lazily, see ensureBuilt). */
     private final Map<String, Region>    panes        = new LinkedHashMap<>();
     private final Map<String, NavItem>   navItems     = new LinkedHashMap<>();
     private final List<Runnable>         profileListeners = new ArrayList<>();
     private final List<Runnable>         accountListeners = new ArrayList<>();
 
     private static final Map<String, String> TITLES = Map.ofEntries(
-        Map.entry("home", "PLAY"),         Map.entry("profiles", "PROFILES"),
-        Map.entry("explore", "EXPLORE"),   Map.entry("chat", "CHAT"),
-        Map.entry("looks", "LOOKS"),       Map.entry("servers", "SERVERS"),
-        Map.entry("mods", "MODS"),         Map.entry("store", "STORE"),
-        Map.entry("settings", "SETTINGS"), Map.entry("account", "ACCOUNTS"),
-        Map.entry("partners", "PARTNERS"), Map.entry("console", "CONSOLE"));
+        Map.entry("home", "Home"),         Map.entry("profiles", "Profiles"),
+        Map.entry("explore", "Explore"),   Map.entry("chat", "Chat"),
+        Map.entry("looks", "Looks"),       Map.entry("servers", "Servers"),
+        Map.entry("mods", "Mods"),         Map.entry("wardrobe", "Wardrobe"),
+        Map.entry("emotes", "Emotes"),     Map.entry("voice", "Voice"),
+        Map.entry("store", "Store"),
+        Map.entry("settings", "Settings"), Map.entry("account", "Accounts"),
+        Map.entry("partners", "Partners"), Map.entry("console", "Console"));
 
     private StackPane pageHost;
     private Label     headerTitle, mcName, mcType;
@@ -85,9 +85,8 @@ public class MainWindow {
     private StackPane mcAvatarHolder;
     private String    currentPage = "";
 
-    // first-run account setup
-    private VBox      appRoot;     // header + sidebar + pages
-    private StackPane welcome;     // non-null only while the setup screen is showing
+    private VBox      appRoot;
+    private StackPane welcome;
 
     public MainWindow(ProfileManager pm, String javaPath) {
         this.pm       = pm;
@@ -100,9 +99,6 @@ public class MainWindow {
         Anim.enabled  = settings.isAnimations();
     }
 
-    // ── logo image loader ─────────────────────────────────────────────────────
-
-    /** Loads orphix_32.png once. Returns null if the file is not found. */
     private static Image loadLogoImage() {
         if (logoImage != null) return logoImage;
         try (InputStream in = MainWindow.class.getResourceAsStream(LOGO_PATH)) {
@@ -123,34 +119,28 @@ public class MainWindow {
         this.stage = stage;
         stage.initStyle(StageStyle.UNDECORATED);
 
-        // taskbar / window icon
         Image icon = loadLogoImage();
         if (icon != null) stage.getIcons().add(icon);
 
         StackPane host = new StackPane();
         host.getStyleClass().add("app-root");
 
-        // top bar across the full width, 96px icon sidebar + pages below
+        // top header + horizontal nav + full-width pages
         VBox app = new VBox();
         appRoot = app;
         HBox header = buildHeader();
-        VBox sidebar = buildSidebar();
+        HBox navBar = buildNavBar();
 
         pageHost = new StackPane();
         pageHost.setMinSize(0, 0);
-        HBox.setHgrow(pageHost, Priority.ALWAYS);
+        VBox.setVgrow(pageHost, Priority.ALWAYS);
 
-        // shown only until the first page is ready (slow PCs)
         loadingLabel = Components.label("Loading...", "muted");
         pageHost.getChildren().add(loadingLabel);
 
-        HBox body = new HBox(sidebar, pageHost);
-        VBox.setVgrow(body, Priority.ALWAYS);
-        app.getChildren().addAll(header, body);
+        app.getChildren().addAll(header, navBar, pageHost);
         host.getChildren().add(app);
 
-        // ── first run: no account yet -> account setup screen on top of everything.
-        // (Added BEFORE the Overlay so modals like the Microsoft sign-in appear above it.)
         if (accounts.active() == null) {
             welcome = buildWelcome();
             app.setVisible(false);
@@ -160,7 +150,7 @@ public class MainWindow {
 
         overlay = new Overlay(host);
 
-        // ── register pages (cheap: only the objects, NOT build()) ─────────
+        // register pages
         pages.put("home",     new HomePage(this));
         pages.put("profiles", new ProfilesPage(this));
         pages.put("explore",  new ModsPage(this, true));
@@ -168,24 +158,27 @@ public class MainWindow {
         pages.put("looks",    new LooksPage(this));
         pages.put("servers",  new ServersPage(this));
         pages.put("mods",     new ModsPage(this, false));
+        pages.put("wardrobe", new WardrobePage(this));
+        pages.put("emotes",   new EmotesPage(this));
+        pages.put("voice",    new VoicePage(this));
         pages.put("store",    new StorePage(this));
         pages.put("settings", new SettingsPage(this));
         pages.put("account",  new AccountPage(this));
         pages.put("partners", new PartnersPage(this));
         pages.put("console",  new ConsolePage(this));
 
-        // ── fit window to screen ──────────────────────────────────────────
+        // window size
         Rectangle2D screen = Screen.getPrimary().getVisualBounds();
         double sw = screen.getWidth();
         double sh = screen.getHeight();
-
-        // 80% of screen, capped at 1180x720, floor at 860x540
-        double w = Math.min(1180, Math.max(860,  sw * 0.80));
-        double h = Math.min(720,  Math.max(540,  sh * 0.80));
+        double w = Math.min(1280, Math.max(960, sw * 0.82));
+        double h = Math.min(780,  Math.max(580, sh * 0.82));
 
         Scene scene = new Scene(host, w, h);
-        scene.setFill(Color.web("#111114"));
+        scene.setFill(Color.web("#0a0a1a"));
         Theme.install(scene, pm.getDataRoot());
+        if (settings.isLightweight())
+            scene.getRoot().getStyleClass().add("lightweight");
         SoundFX.init();
         scene.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ESCAPE) overlay.closeTopmost();
@@ -193,16 +186,12 @@ public class MainWindow {
 
         stage.setScene(scene);
         stage.setTitle("ORPHIX");
+        stage.setMinWidth(860);
+        stage.setMinHeight(560);
 
-        // min size: never go below what the sidebar+content needs
-        stage.setMinWidth(760);
-        stage.setMinHeight(520);
-
-        // center on screen
         stage.setX(screen.getMinX() + (sw - w) / 2.0);
         stage.setY(screen.getMinY() + (sh - h) / 2.0);
 
-        // Alt+F4 / system close -> same behaviour as the X button
         stage.setOnCloseRequest(e -> {
             e.consume();
             requestClose();
@@ -213,32 +202,25 @@ public class MainWindow {
         restoreSelection();
         refreshHeader();
 
-        // 1) Window appears IMMEDIATELY
         stage.show();
 
-        // 2) Next pulse: build the home page (hidden behind the welcome screen on first run)
         Platform.runLater(() -> {
             switchPage("home");
-            // 3) Then build the remaining pages one by one while the UI is idle
             buildRemainingPagesGradually();
         });
 
-        // Discord RPC starts AFTER the window is visible and settled, so it never
-        // competes with startup work (important on slow laptops).
         PauseTransition discordDelay = new PauseTransition(Duration.seconds(4));
         discordDelay.setOnFinished(ev -> {
             DiscordRPC.init();
             DiscordRPC.setSelectedProfile(selectedProfile);
         });
         discordDelay.play();
-
     }
 
-    // ── launcher updates (GitHub Releases) ────────────────────────────────────
+    // ── launcher updates ──────────────────────────────────────────────────────
 
     private volatile boolean updating;
 
-    /** "Check for updates" in Settings: installs a newer build right away (no questions). */
     public void checkForUpdates(boolean manual) {
         if (updating) return;
         overlay.toast("Checking for updates...", false);
@@ -247,7 +229,7 @@ public class MainWindow {
                 com.papia.manager.Updater.Release r = com.papia.manager.Updater.check();
                 Platform.runLater(() -> {
                     if (r == null) {
-                        overlay.toast("ORPHIX is up to date (v" + com.papia.util.LauncherConfig.VERSION + ")", false);
+                        overlay.toast("ORPHIX is up to date (v" + LauncherConfig.VERSION + ")", false);
                     } else if (!com.papia.manager.Updater.canSelfUpdate() || (r.zipUrl() == null && r.exeUrl() == null)) {
                         overlay.toast("ORPHIX " + r.version() + " is available on GitHub.", false);
                     } else if (gameProcess != null && gameProcess.isAlive()) {
@@ -304,12 +286,10 @@ public class MainWindow {
 
     // ── first-run account setup ───────────────────────────────────────────────
 
-    /** Full-screen "choose your account" screen: Microsoft or Offline (local). */
     private StackPane buildWelcome() {
         StackPane layer = new StackPane();
-        layer.setStyle("-fx-background-color: #111114;");
+        layer.setStyle("-fx-background-color: #0a0a1a;");
 
-        // window controls (the window is undecorated, so the setup screen needs its own)
         Button min   = Components.iconBtn(Icons.MINIMIZE, "win-btn");
         Button close = Components.iconBtn(Icons.CLOSE,    "win-btn", "win-close");
         min.setOnAction(e -> stage.setIconified(true));
@@ -324,7 +304,6 @@ public class MainWindow {
         WindowChrome.makeDraggable(bar, stage);
         StackPane.setAlignment(bar, Pos.TOP_CENTER);
 
-        // heading
         Label title = Components.label("Welcome to ORPHIX", "modal-title");
         title.setAlignment(Pos.CENTER);
         Label sub = Components.label(
@@ -336,7 +315,6 @@ public class MainWindow {
         head.setAlignment(Pos.CENTER);
         head.setPadding(new Insets(0, 0, 8, 0));
 
-        // option 1: Microsoft
         HBox ms = new HBox(14,
             Components.icon(Icons.PERSON, 26, "ico-accent"),
             new VBox(2,
@@ -350,14 +328,13 @@ public class MainWindow {
         ms.setOnMouseClicked(e ->
             ((AccountPage) pages.get("account")).startMicrosoft("Sign in with Microsoft"));
 
-        // option 2: Offline (local)
         TextField name = new TextField();
         name.setPromptText("Username (3–16 characters)");
         Button cont = Components.btn("Continue", "btn-primary");
         HBox field = new HBox(8, name, cont);
         HBox.setHgrow(name, Priority.ALWAYS);
         Label err = Components.label("", "row-desc");
-        err.setStyle("-fx-text-fill: #ff6b6b;");
+        err.setStyle("-fx-text-fill: #ef4444;");
 
         Runnable doAdd = () -> {
             String n = name.getText() == null ? "" : name.getText().trim();
@@ -366,7 +343,7 @@ public class MainWindow {
                 return;
             }
             accounts.upsert(SavedAccount.offline(n), true);
-            notifyAccountChanged();            // -> finishWelcomeIfDone()
+            notifyAccountChanged();
             overlay.toast("Welcome, " + n + "!", false);
         };
         cont.setOnAction(e -> doAdd.run());
@@ -390,7 +367,6 @@ public class MainWindow {
         return layer;
     }
 
-    /** Called after every account change: once an account exists, leave the setup screen. */
     private void finishWelcomeIfDone() {
         if (welcome == null || accounts.active() == null) return;
         final StackPane w = welcome;
@@ -407,17 +383,11 @@ public class MainWindow {
         });
         end.play();
 
-        // refresh the home page (shows "CREATE A PROFILE" until a profile exists)
         switchPage("home");
     }
 
     // ── close / tray ──────────────────────────────────────────────────────────
 
-    /**
-     * X button / Alt+F4:
-     *  - Minecraft is running  -> hide launcher to the system tray (game keeps running)
-     *  - Minecraft not running -> quit the launcher normally
-     */
     private void requestClose() {
         boolean gameRunning = gameProcess != null && gameProcess.isAlive();
         if (gameRunning) {
@@ -425,31 +395,37 @@ public class MainWindow {
             box.setPadding(new Insets(24));
             box.setPrefWidth(420);
 
-            Label title = Components.label("Minecraft is Running", "modal-title");
+            Label title = Components.label("Minecraft is still running!", "modal-title");
             Label msg = Components.label(
-                "Minecraft is still running. Do you want to close the game and exit ORPHIX?", "row-desc");
+                "Would you like to close Minecraft and exit OrphixClient?", "row-desc");
             msg.setWrapText(true);
 
-            Button killBtn = Components.btn("Yes, Close Everything", "btn-primary");
-            killBtn.setMaxWidth(Double.MAX_VALUE);
-            killBtn.setOnAction(e -> {
-                overlay.closeModal();
-                TrayManager.quitAll();
-            });
-
-            Button minimizeBtn = Components.btn("Hide to Tray", "btn-small");
-            minimizeBtn.setMaxWidth(Double.MAX_VALUE);
-            minimizeBtn.setOnAction(e -> {
+            Button keepPlaying = Components.btn("Keep Playing", "btn-primary");
+            keepPlaying.setMaxWidth(Double.MAX_VALUE);
+            keepPlaying.setGraphic(Components.icon(Icons.PLAY, 15, "ico-dark"));
+            keepPlaying.setOnAction(e -> {
                 overlay.closeModal();
                 TrayManager.setMinecraftProcess(gameProcess);
                 TrayManager.hideToTray(stage);
+            });
+
+            Button closeAll = Components.btn("Close Game & Exit", "btn-danger");
+            closeAll.setMaxWidth(Double.MAX_VALUE);
+            closeAll.setGraphic(Components.icon(Icons.CLOSE, 15, "ico-danger"));
+            closeAll.setOnAction(e -> {
+                overlay.closeModal();
+                TrayManager.quitAll();
             });
 
             Button cancelBtn = Components.btn("Cancel");
             cancelBtn.setMaxWidth(Double.MAX_VALUE);
             cancelBtn.setOnAction(e -> overlay.closeModal());
 
-            box.getChildren().addAll(title, msg, killBtn, minimizeBtn, cancelBtn);
+            Label hint = Components.label(
+                "\"Keep Playing\" hides the launcher to the system tray while Minecraft continues running.", "row-desc");
+            hint.setWrapText(true);
+
+            box.getChildren().addAll(title, msg, keepPlaying, closeAll, cancelBtn, hint);
             overlay.showModal(box, true);
         } else {
             TrayManager.quitAll();
@@ -458,7 +434,6 @@ public class MainWindow {
 
     // ── lazy page building ────────────────────────────────────────────────────
 
-    /** Builds a page the first time it is needed. Safe to call many times. */
     private Region ensureBuilt(String id) {
         Region pane = panes.get(id);
         if (pane != null) return pane;
@@ -474,13 +449,11 @@ public class MainWindow {
         return pane;
     }
 
-    /** Builds the not-yet-built pages one at a time, with a small gap between them. */
     private void buildRemainingPagesGradually() {
         List<String> queue = new ArrayList<>(pages.keySet());
         queue.removeIf(panes::containsKey);
         if (queue.isEmpty()) return;
 
-        // first step waits a bit so the first frame is painted
         PauseTransition step = new PauseTransition(Duration.millis(400));
         step.setOnFinished(ev -> {
             while (!queue.isEmpty() && panes.containsKey(queue.get(0))) queue.remove(0);
@@ -492,7 +465,6 @@ public class MainWindow {
         step.play();
     }
 
-    /** Builds a page; on failure returns an error panel instead of throwing. */
     private Region safeBuild(String id, BasePage page) {
         try {
             Region r = page.build();
@@ -507,61 +479,66 @@ public class MainWindow {
 
     private Region errorPanel(String id, Throwable t) {
         Label title = new Label("Page \"" + id + "\" failed to load");
-        title.setStyle("-fx-text-fill: #ff6b6b; -fx-font-size: 18px; -fx-font-weight: bold;");
+        title.setStyle("-fx-text-fill: #ef4444; -fx-font-size: 18px; -fx-font-weight: bold;");
         Label msg = new Label(String.valueOf(t));
         msg.setWrapText(true);
-        msg.setStyle("-fx-text-fill: #8b8b9a; -fx-font-size: 12px;");
+        msg.setStyle("-fx-text-fill: #7c7c9a; -fx-font-size: 12px;");
         VBox box = new VBox(10, title, msg);
         box.setAlignment(Pos.CENTER);
         box.setPadding(new Insets(40));
-        box.setStyle("-fx-background-color: #111114;");
+        box.setStyle("-fx-background-color: #0a0a1a;");
         return box;
     }
 
-    // ── sidebar ───────────────────────────────────────────────────────────────
+    // ── nav bar (horizontal, top) ─────────────────────────────────────────────
 
-    private VBox buildSidebar() {
-        VBox sb = new VBox(4);
-        sb.setAlignment(Pos.TOP_CENTER);
-        sb.setPadding(new Insets(12, 8, 12, 8));
-        sb.setMinWidth(96);
-        sb.setPrefWidth(96);
-        sb.setMaxWidth(96);
-        sb.setStyle("-fx-background-color: linear-gradient(to bottom, #101014, #0a0a0d); -fx-border-color: #1a1a20; -fx-border-width: 0 1 0 0;");
+    private HBox buildNavBar() {
+        HBox nav = new HBox(2);
+        nav.setAlignment(Pos.CENTER_LEFT);
+        nav.setPadding(new Insets(0, 12, 0, 12));
+        nav.setMinHeight(44);
+        nav.setPrefHeight(44);
+        nav.setMaxHeight(44);
+        nav.setStyle("-fx-background-color: linear-gradient(to right, #0c0c1e, #0a0a18);"
+            + "-fx-border-color: rgba(139,92,246,0.06); -fx-border-width: 0 0 1 0;");
 
-        VBox top = new VBox(4,
-            navItem("home",     "PLAY",     Icons.PLAY,      false),
-            navItem("profiles", "PROFILES", Icons.FOLDER,    false),
-            navItem("explore",  "EXPLORE",  Icons.SEARCH,    false),
-            navItem("chat",     "CHAT",     Icons.CHAT,      false),
-            navItem("looks",    "LOOKS",    Icons.PERSON,    false),
-            navItem("servers",  "SERVERS",  Icons.SERVER,    false),
-            navItem("mods",     "MODS",     Icons.EXTENSION, false));
-        top.setAlignment(Pos.TOP_CENTER);
-        ScrollPane navScroll = new ScrollPane(top);
-        navScroll.setFitToWidth(true);
+        HBox mainItems = new HBox(3,
+            navItem("home",     "HOME",     Icons.PLAY),
+            navItem("profiles", "PROFILES", Icons.FOLDER),
+            navItem("explore",  "EXPLORE",  Icons.SEARCH),
+            navItem("chat",     "CHAT",     Icons.CHAT),
+            navItem("looks",    "LOOKS",    Icons.PERSON),
+            navItem("servers",  "SERVERS",  Icons.SERVER),
+            navItem("mods",     "MODS",     Icons.EXTENSION),
+            navItem("wardrobe", "WARDROBE", Icons.WARDROBE),
+            navItem("emotes",   "EMOTES",   Icons.EMOJI),
+            navItem("voice",    "VOICE",    Icons.MIC));
+        mainItems.setAlignment(Pos.CENTER_LEFT);
+
+        ScrollPane navScroll = new ScrollPane(mainItems);
+        navScroll.setFitToHeight(true);
         navScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         navScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         navScroll.setStyle("-fx-background: transparent; -fx-background-color: transparent; -fx-padding: 0;");
-        VBox.setVgrow(navScroll, Priority.ALWAYS);
+        HBox.setHgrow(navScroll, Priority.ALWAYS);
 
-        Label ver = new Label("v" + LauncherConfig.VERSION);
-        ver.setStyle("-fx-text-fill: #4a4a58; -fx-font-size: 10px;");
-        sb.getChildren().addAll(navScroll,
-            navItem("store",    "STORE",    Icons.CART, false),
-            navItem("settings", "SETTINGS", Icons.GEAR, false),
-            ver);
-        return sb;
+        HBox rightItems = new HBox(3,
+            navItem("store",    "STORE",    Icons.CART),
+            navItem("settings", "SETTINGS", Icons.GEAR));
+        rightItems.setAlignment(Pos.CENTER_RIGHT);
+
+        nav.getChildren().addAll(navScroll, rightItems);
+        return nav;
     }
 
-    /** ORPHIX bolt mark used in the top bar. */
     private StackPane boltMark(double s) {
         Image img = loadLogoImage();
         if (img != null) return logoBlock(s);
         StackPane b = new StackPane(svgIcon("M13 3L4 14h7l-1 7 9-11h-7l1-7z", s * 0.56, "white"));
         b.setMinSize(s, s);
         b.setMaxSize(s, s);
-        b.setStyle("-fx-background-color: linear-gradient(to bottom right, #f97316, #ea580c); -fx-background-radius: " + (s / 4) + ";");
+        b.setStyle("-fx-background-color: linear-gradient(to bottom right, #8b5cf6, #6d28d9);"
+            + "-fx-background-radius: " + (s / 4) + ";");
         return b;
     }
 
@@ -578,12 +555,6 @@ public class MainWindow {
         return pane;
     }
 
-    /** Pick sidebar width based on primary screen width. */
-    private static double computeSidebarWidth() { return 96; }
-
-    /**
-     * Logo: orphix_32.png dekhabe. Image na pele purono grass block fallback hishebe thakbe.
-     */
     private StackPane logoBlock(double s) {
         StackPane block = new StackPane();
         block.setMinSize(s, s);
@@ -607,41 +578,46 @@ public class MainWindow {
         StackPane.setAlignment(grass, Pos.TOP_CENTER);
         Rectangle glow  = new Rectangle(s, s);
         glow.setFill(Color.TRANSPARENT);
-        glow.setStroke(Color.web("#f97316", 0.65));
+        glow.setStroke(Color.web("#8b5cf6", 0.65));
         glow.setStrokeWidth(1.5);
         glow.setArcWidth(5); glow.setArcHeight(5);
         block.getChildren().addAll(dirt, grass, glow);
         return block;
     }
 
-    private Region navItem(String id, String text, String iconPath, boolean small) {
+    // ── nav items (horizontal tabs with glow) ─────────────────────────────────
+
+    private Region navItem(String id, String text, String iconPath) {
         NavItem item = new NavItem(id, text, iconPath);
         navItems.put(id, item);
         return item.node;
     }
 
-    /** Icon-above-label sidebar button; the active page gets a filled orange pill. */
     private final class NavItem {
-        final VBox node = new VBox(4);
+        final HBox node = new HBox(6);
         final javafx.scene.shape.SVGPath icon = new javafx.scene.shape.SVGPath();
         final Label label;
         boolean active, hover;
+        private final DropShadow glowEffect = new DropShadow();
 
         NavItem(String id, String text, String iconPath) {
             icon.setContent(iconPath);
-            icon.getTransforms().add(new javafx.scene.transform.Scale(22 / 24.0, 22 / 24.0, 0, 0));
+            icon.getTransforms().add(new javafx.scene.transform.Scale(16 / 24.0, 16 / 24.0, 0, 0));
             Pane ic = new Pane(icon);
-            ic.setMinSize(22, 22);
-            ic.setMaxSize(22, 22);
+            ic.setMinSize(16, 16);
+            ic.setMaxSize(16, 16);
             ic.setMouseTransparent(true);
             label = new Label(text);
             label.setMouseTransparent(true);
             node.getChildren().addAll(ic, label);
             node.setAlignment(Pos.CENTER);
-            node.setMinSize(80, 58);
-            node.setPrefSize(80, 58);
-            node.setMaxSize(80, 58);
+            node.setPadding(new Insets(6, 13, 6, 10));
             node.setCursor(Cursor.HAND);
+
+            glowEffect.setColor(Color.web("#8b5cf6", 0.0));
+            glowEffect.setRadius(0);
+            glowEffect.setSpread(0);
+
             node.setOnMouseEntered(e -> { hover = true; paint(); });
             node.setOnMouseExited(e -> { hover = false; paint(); });
             node.setOnMouseClicked(e -> { SoundFX.click(); switchPage(id); });
@@ -650,20 +626,49 @@ public class MainWindow {
         }
 
         void setActive(boolean a) {
+            boolean wasActive = active;
             active = a;
             paint();
-            if (a) Anim.popIn(node);
+            if (a && !wasActive) {
+                Anim.popIn(node);
+                animateGlow(true);
+            } else if (!a && wasActive) {
+                animateGlow(false);
+            }
+        }
+
+        private void animateGlow(boolean on) {
+            if (!Anim.enabled) {
+                glowEffect.setRadius(on ? 14 : 0);
+                glowEffect.setColor(Color.web("#8b5cf6", on ? 0.55 : 0.0));
+                node.setEffect(on ? glowEffect : null);
+                return;
+            }
+            node.setEffect(glowEffect);
+            Timeline tl = new Timeline(new KeyFrame(Duration.millis(300),
+                new KeyValue(glowEffect.radiusProperty(), on ? 14 : 0),
+                new KeyValue(glowEffect.colorProperty(),
+                    Color.web("#8b5cf6", on ? 0.55 : 0.0))));
+            tl.setOnFinished(e -> { if (!on) node.setEffect(null); });
+            tl.play();
         }
 
         private void paint() {
-            String bg = active ? "linear-gradient(to bottom right, #f97316, #ea580c)"
-                       : hover ? "#1e1e26" : "transparent";
-            node.setStyle("-fx-background-color: " + bg + "; -fx-background-radius: 12;"
-                + (active ? "-fx-effect: dropshadow(gaussian, rgba(249,115,22,0.35), 14, 0, 0, 3);" : ""));
-            String fg = active ? "white" : hover ? "#e8e8ec" : "#9b9baa";
-            icon.setStyle("-fx-fill: " + fg + ";");
-            label.setStyle("-fx-text-fill: " + fg + "; -fx-font-size: 10px; -fx-font-weight: "
-                + (active ? "bold" : "600") + ";");
+            if (active) {
+                node.setStyle("-fx-background-color: linear-gradient(to right, #7c3aed, #6d28d9);"
+                    + "-fx-background-radius: 10;");
+                icon.setStyle("-fx-fill: white;");
+                label.setStyle("-fx-text-fill: white; -fx-font-size: 11px; -fx-font-weight: bold;");
+            } else if (hover) {
+                node.setStyle("-fx-background-color: rgba(139,92,246,0.12);"
+                    + "-fx-background-radius: 10;");
+                icon.setStyle("-fx-fill: #eaeaf4;");
+                label.setStyle("-fx-text-fill: #eaeaf4; -fx-font-size: 11px; -fx-font-weight: 600;");
+            } else {
+                node.setStyle("-fx-background-color: transparent; -fx-background-radius: 10;");
+                icon.setStyle("-fx-fill: #6a6a88;");
+                label.setStyle("-fx-text-fill: #6a6a88; -fx-font-size: 11px; -fx-font-weight: 600;");
+            }
         }
     }
 
@@ -675,11 +680,16 @@ public class MainWindow {
         header.setPadding(new Insets(0, 0, 0, 16));
         header.setMinHeight(56);
         header.setPrefHeight(56);
-        header.setStyle("-fx-background-color: #141418; -fx-border-color: #232328; -fx-border-width: 0 0 1 0;");
+        header.setStyle("-fx-background-color: linear-gradient(to right, #0c0c1e, #0a0a18);"
+            + "-fx-border-color: rgba(139,92,246,0.06); -fx-border-width: 0 0 1 0;");
 
-        // brand (click: launcher menu)
+        // brand
         Label brand = new Label("ORPHIX");
         brand.setStyle("-fx-text-fill: white; -fx-font-size: 21px; -fx-font-weight: 900;");
+        // subtle glow on brand
+        DropShadow brandGlow = new DropShadow(12, Color.web("#8b5cf6", 0.35));
+        brand.setEffect(brandGlow);
+
         HBox logo = new HBox(10, boltMark(32), brand);
         logo.setAlignment(Pos.CENTER_LEFT);
         logo.setMinWidth(Region.USE_PREF_SIZE);
@@ -693,18 +703,17 @@ public class MainWindow {
             Overlay.Item.of(Icons.FOLDER,   "Open launcher folder",
                 () -> LauncherConfig.openPath(pm.getDataRoot()))));
 
-        // global search -> Explore
+        // search
         TextField search = new TextField();
-        search.setPromptText("Search mods, e.g. Sodium, Iris, Mod Menu…");
-        search.setPrefWidth(420);
-        search.setMaxWidth(480);
-        search.setMinWidth(160);
-        search.setStyle("-fx-background-color: #1a1a20; -fx-text-fill: #e8e8ec; -fx-prompt-text-fill: #5f5f6c;" +
-                        "-fx-border-color: #2a2a30; -fx-border-radius: 9; -fx-background-radius: 9;" +
-                        "-fx-font-size: 13px; -fx-padding: 8 12 8 34;");
-        StackPane searchBox = new StackPane(search, svgIcon(Icons.SEARCH, 16, "#6b6b78"));
-        StackPane.setAlignment(searchBox.getChildren().get(1), Pos.CENTER_LEFT);
-        StackPane.setMargin(searchBox.getChildren().get(1), new Insets(0, 0, 0, 11));
+        search.setPromptText("Search mods, servers...");
+        search.setPrefWidth(320);
+        search.setMaxWidth(400);
+        search.setMinWidth(140);
+        HBox searchBox = new HBox(8);
+        searchBox.getStyleClass().add("search-box");
+        searchBox.getChildren().addAll(
+            Components.icon(Icons.SEARCH, 15, "ico-muted"), search);
+        searchBox.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(searchBox, Priority.SOMETIMES);
         search.setOnAction(e -> {
             String q = search.getText() == null ? "" : search.getText().trim();
@@ -714,11 +723,11 @@ public class MainWindow {
             search.clear();
         });
 
-        headerTitle = Components.label("PLAY", "header-title", "drag-ok");
+        headerTitle = Components.label("Home", "header-title");
         headerTitle.setVisible(false);
         headerTitle.setManaged(false);
 
-        // Minecraft account chip
+        // account chip
         mcAvatarHolder = new StackPane();
         mcName = Components.label("", "chip-title");
         mcType = Components.label("", "chip-sub");
@@ -730,16 +739,16 @@ public class MainWindow {
         mcChip.setOnMouseClicked(e -> showAccountMenu(mcChip));
         Anim.press(mcChip);
 
-        // window controls
+        // window controls — ALWAYS visible
         Button min   = Components.iconBtn(Icons.MINIMIZE, "win-btn");
         Button max   = Components.iconBtn(Icons.MAXIMIZE, "win-btn");
         Button close = Components.iconBtn(Icons.CLOSE,    "win-btn", "win-close");
         min.setOnAction(e -> stage.setIconified(true));
         max.setOnAction(e -> stage.setMaximized(!stage.isMaximized()));
-        // Minecraft running -> hide to tray, otherwise quit (+ Discord shutdown)
         close.setOnAction(e -> requestClose());
-        HBox win = new HBox(min, max, close);
-        HBox.setMargin(win, new Insets(0, 0, 0, 6));
+        HBox win = new HBox(4, min, max, close);
+        win.setAlignment(Pos.CENTER);
+        win.setPadding(new Insets(0, 6, 0, 6));
 
         Region spacer = Components.hSpacer();
         spacer.getStyleClass().add("drag-ok");
@@ -747,6 +756,8 @@ public class MainWindow {
         WindowChrome.makeDraggable(header, stage);
         return header;
     }
+
+    // ── account menu ──────────────────────────────────────────────────────────
 
     private void showAccountMenu(Region anchor) {
         VBox box = new VBox(2);
@@ -797,17 +808,14 @@ public class MainWindow {
         BasePage page = pages.get(id);
         if (page == null) return;
 
-        // build on demand if the background builder hasn't reached it yet
         Region r = ensureBuilt(id);
         if (r == null) return;
 
-        // first page is ready -> remove the "Loading..." text
         if (loadingLabel != null) {
             pageHost.getChildren().remove(loadingLabel);
             loadingLabel = null;
         }
 
-        // hide every other page and reset any half-finished animation state
         for (Map.Entry<String, Region> e : panes.entrySet()) {
             if (e.getKey().equals(id)) continue;
             Region other = e.getValue();
@@ -825,7 +833,6 @@ public class MainWindow {
         r.setVisible(true);
         r.toFront();
 
-        // nav + title first, so the UI is correct even if onShow() throws
         navItems.forEach((k, v) -> v.setActive(k.equals(id)));
         headerTitle.setText(TITLES.getOrDefault(id, id.toUpperCase()));
         currentPage = id;
@@ -870,7 +877,6 @@ public class MainWindow {
         ((ProfilesPage) pages.get("profiles")).openCreate(null);
     }
 
-    /** Opens Home and starts the selected profile, optionally joining a server. */
     public void requestLaunch(String joinServer) {
         if (accounts.active() == null) { requestAddAccount(); return; }
         if (selectedProfile == null)   { requestNewProfile(); return; }
@@ -885,7 +891,6 @@ public class MainWindow {
         try { pm.saveSettings(settings); } catch (Exception ignored) {}
         for (Runnable r : profileListeners) r.run();
 
-        // Discord: don't overwrite "Playing Minecraft" while the game is running
         boolean gameRunning = gameProcess != null && gameProcess.isAlive();
         if (!gameRunning && !isLaunching) DiscordRPC.setSelectedProfile(p);
     }
@@ -913,7 +918,7 @@ public class MainWindow {
         mcName.setText(a == null ? "No account" : a.username);
         mcType.setText(a == null ? "Add an account"
             : a.isMicrosoft()
-                ? (a.isSessionValid() ? "Microsoft" : "Microsoft · expired")
+                ? (a.isSessionValid() ? "Orphix Member" : "Session expired")
                 : "Offline");
     }
 }

@@ -36,7 +36,7 @@ public class ProfilesPage extends BasePage {
     private enum PType {
         ORPHIX  ("orphix",   "ORPHIX",   "Performance Pack",
                  "ORPHIX Client with Sodium, Lithium, FerriteCore, ImmediatelyFast and EntityCulling for maximum FPS.",
-                 "#f97316", true,  true),
+                 "#7c3aed", true,  true),
         VANILLA ("vanilla",  "Vanilla",  "Official game",
                  "The official Minecraft experience, no mods.",
                  "#4caf50", true,  false),
@@ -149,7 +149,7 @@ public class ProfilesPage extends BasePage {
         createView = buildCreateView();
         createView.setVisible(false);
         host = new StackPane(listView, createView);
-        host.setStyle("-fx-background-color: #111114;");
+        host.setStyle("-fx-background-color: #0a0a1a;");
         root = host;
         return root;
     }
@@ -183,7 +183,7 @@ public class ProfilesPage extends BasePage {
 
         VBox content = new VBox(24, header, grid);
         content.setPadding(new Insets(28, 32, 32, 32));
-        content.setStyle("-fx-background-color: #111114;");
+        content.setStyle("-fx-background-color: #0a0a1a;");
         return scroll(content);
     }
 
@@ -292,14 +292,14 @@ public class ProfilesPage extends BasePage {
         StackPane plus = new StackPane(svg(Icons.PLUS, 24, "#8b8b9a"));
         plus.setMinSize(48, 48);
         plus.setMaxSize(48, 48);
-        plus.setStyle("-fx-background-color: #1e1e26; -fx-background-radius: 12;");
+        plus.setStyle("-fx-background-color: #12122a; -fx-background-radius: 12;");
         Label l = new Label("CREATE PROFILE");
         l.setStyle("-fx-text-fill: #8b8b9a; -fx-font-size: 13px; -fx-font-weight: bold;");
         VBox card = new VBox(12, plus, l);
         card.setAlignment(Pos.CENTER);
         card.setPrefSize(270, 236);
         card.setMaxWidth(270);
-        card.setStyle("-fx-background-color: #16161c; -fx-background-radius: 14;" +
+        card.setStyle("-fx-background-color: #10102a; -fx-background-radius: 14;" +
                       "-fx-border-color: #2e2e36; -fx-border-radius: 14; -fx-border-width: 2;" +
                       "-fx-border-style: segments(8, 6); -fx-cursor: hand;");
         card.setOnMouseClicked(e -> openCreate(null));
@@ -372,8 +372,8 @@ public class ProfilesPage extends BasePage {
         Button back = new Button("Profiles");
         back.setGraphic(svg(BACK, 16, "#8b8b9a"));
         back.setGraphicTextGap(6);
-        back.setStyle("-fx-background-color: #1a1a20; -fx-text-fill: #c8c8d0; -fx-font-size: 12px;" +
-                      "-fx-border-color: #2a2a30; -fx-border-radius: 8; -fx-background-radius: 8;" +
+        back.setStyle("-fx-background-color: #12122a; -fx-text-fill: #c8c8d0; -fx-font-size: 12px;" +
+                      "-fx-border-color: rgba(139,92,246,0.08); -fx-border-radius: 8; -fx-background-radius: 8;" +
                       "-fx-padding: 6 12; -fx-cursor: hand;");
         back.setOnAction(e -> showList());
 
@@ -407,7 +407,7 @@ public class ProfilesPage extends BasePage {
         categoryBar = new FlowPane(8, 8);
         categoryBar.setAlignment(Pos.CENTER_LEFT);
         categoryBar.setPadding(new Insets(12, 24, 14, 28));
-        categoryBar.setStyle("-fx-background-color: #141418; -fx-border-color: #232328; -fx-border-width: 1 0 0 0;");
+        categoryBar.setStyle("-fx-background-color: #0e0e1e; -fx-border-color: #232328; -fx-border-width: 1 0 0 0;");
 
         VBox left = new VBox(header, gridScroll, categoryBar);
         left.setMinWidth(0);
@@ -472,13 +472,13 @@ public class ProfilesPage extends BasePage {
             formError);
         panelForm.setPadding(new Insets(22, 22, 12, 22));
         ScrollPane formScroll = scroll(panelForm);
-        formScroll.setStyle("-fx-background: #141418; -fx-background-color: #141418;");
+        formScroll.setStyle("-fx-background: #0e0e1e; -fx-background-color: #0e0e1e;");
         VBox.setVgrow(formScroll, Priority.ALWAYS);
 
         ProgressIndicator spin = new ProgressIndicator();
         spin.setPrefSize(18, 18);
         spin.setMaxSize(18, 18);
-        spin.setStyle("-fx-progress-color: #f97316;");
+        spin.setStyle("-fx-progress-color: #8b5cf6;");
         progressText = new Label();
         progressText.setStyle("-fx-text-fill: #c8c8d0; -fx-font-size: 12px;");
         progressRow = new HBox(10, spin, progressText);
@@ -499,12 +499,12 @@ public class ProfilesPage extends BasePage {
         panel.setMinWidth(340);
         panel.setPrefWidth(340);
         panel.setMaxWidth(340);
-        panel.setStyle("-fx-background-color: #141418; -fx-border-color: #232328; -fx-border-width: 0 0 0 1;");
+        panel.setStyle("-fx-background-color: #0e0e1e; -fx-border-color: #232328; -fx-border-width: 0 0 0 1;");
 
         buildTypeControls();
 
         HBox view = new HBox(left, panel);
-        view.setStyle("-fx-background-color: #111114;");
+        view.setStyle("-fx-background-color: #0a0a1a;");
         return view;
     }
 
@@ -529,10 +529,10 @@ public class ProfilesPage extends BasePage {
             tile.setCursor(Cursor.HAND);
             tile.setOpacity(t.supported ? 1 : 0.6);
             tile.setStyle(on
-                ? "-fx-background-color: rgba(249,115,22,.12); -fx-background-radius: 10;" +
-                  "-fx-border-color: #f97316; -fx-border-radius: 10; -fx-border-width: 1.5;"
-                : "-fx-background-color: #1a1a20; -fx-background-radius: 10;" +
-                  "-fx-border-color: #2a2a30; -fx-border-radius: 10; -fx-border-width: 1.5;");
+                ? "-fx-background-color: rgba(139,92,246,.12); -fx-background-radius: 10;" +
+                  "-fx-border-color: #8b5cf6; -fx-border-radius: 10; -fx-border-width: 1.5;"
+                : "-fx-background-color: #12122a; -fx-background-radius: 10;" +
+                  "-fx-border-color: #1a1830; -fx-border-radius: 10; -fx-border-width: 1.5;");
             tile.setOnMouseClicked(e -> setType(t));
             typeGrid.add(tile, i % 2, i / 2);
 
@@ -556,9 +556,9 @@ public class ProfilesPage extends BasePage {
             pill.setCursor(Cursor.HAND);
             pill.setPadding(new Insets(8, 16, 8, 14));
             pill.setStyle(on
-                ? "-fx-background-color: #f97316; -fx-background-radius: 8;"
-                : "-fx-background-color: #1e1e26; -fx-background-radius: 8;" +
-                  "-fx-border-color: #2a2a30; -fx-border-radius: 8;");
+                ? "-fx-background-color: #7c3aed; -fx-background-radius: 8;"
+                : "-fx-background-color: #12122a; -fx-background-radius: 8;" +
+                  "-fx-border-color: #1a1830; -fx-border-radius: 8;");
             pill.setOnMouseClicked(e -> setType(t));
             Anim.press(pill);
             categoryBar.getChildren().add(pill);
@@ -1027,7 +1027,7 @@ public class ProfilesPage extends BasePage {
         StackPane sp = new StackPane();
         sp.setMinSize(size, size);
         sp.setMaxSize(size, size);
-        String bg = t == PType.ORPHIX ? "linear-gradient(to bottom right, #f97316, #ea580c)" : t.color;
+        String bg = t == PType.ORPHIX ? "linear-gradient(to bottom right, #7c3aed, #6d28d9)" : t.color;
         sp.setStyle("-fx-background-color: " + bg + "; -fx-background-radius: " + (size * 0.24) + ";");
         if (t == PType.ORPHIX) {
             sp.getChildren().add(svg(BOLT, size * 0.55, "white"));
@@ -1043,7 +1043,7 @@ public class ProfilesPage extends BasePage {
         StackPane b = new StackPane(svg(Icons.CHECK, size * 0.65, "white"));
         b.setMinSize(size, size);
         b.setMaxSize(size, size);
-        b.setStyle("-fx-background-color: #f97316; -fx-background-radius: " + size + ";");
+        b.setStyle("-fx-background-color: #7c3aed; -fx-background-radius: " + size + ";");
         b.setEffect(new javafx.scene.effect.DropShadow(8, Color.web("#000000", 0.4)));
         StackPane.setAlignment(b, Pos.TOP_RIGHT);
         StackPane.setMargin(b, new Insets(10));
@@ -1078,8 +1078,8 @@ public class ProfilesPage extends BasePage {
     }
 
     private static String cardStyle(boolean selected, int radius) {
-        return "-fx-background-color: #16161c; -fx-background-radius: " + radius + ";" +
-               "-fx-border-color: " + (selected ? "#f97316" : "#26262e") + ";" +
+        return "-fx-background-color: #10102a; -fx-background-radius: " + radius + ";" +
+               "-fx-border-color: " + (selected ? "#8b5cf6" : "rgba(139,92,246,0.08)") + ";" +
                "-fx-border-radius: " + radius + "; -fx-border-width: 2; -fx-cursor: hand;";
     }
 
@@ -1095,7 +1095,7 @@ public class ProfilesPage extends BasePage {
         ScrollPane sp = new ScrollPane(content);
         sp.setFitToWidth(true);
         sp.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        sp.setStyle("-fx-background: #111114; -fx-background-color: #111114;");
+        sp.setStyle("-fx-background: #0a0a1a; -fx-background-color: #0a0a1a;");
         return sp;
     }
 
@@ -1109,10 +1109,10 @@ public class ProfilesPage extends BasePage {
         Button b = new Button(text);
         b.setMinWidth(Region.USE_PREF_SIZE);
         b.setFocusTraversable(false);
-        b.setStyle("-fx-background-color: linear-gradient(to bottom right, #f97316, #ea580c);" +
+        b.setStyle("-fx-background-color: linear-gradient(to bottom right, #7c3aed, #6d28d9);" +
                    "-fx-text-fill: white; -fx-font-size: " + fontSize + "px; -fx-font-weight: bold;" +
                    "-fx-background-radius: 10; -fx-padding: 9 18; -fx-cursor: hand;" +
-                   "-fx-effect: dropshadow(gaussian, rgba(249,115,22,0.3), 14, 0, 0, 4);");
+                   "-fx-effect: dropshadow(gaussian, rgba(139,92,246,0.3), 14, 0, 0, 4);");
         Anim.press(b);
         return b;
     }
@@ -1121,7 +1121,7 @@ public class ProfilesPage extends BasePage {
         Button b = new Button(text);
         b.setFocusTraversable(false);
         b.setStyle("-fx-background-color: #22222a; -fx-text-fill: #d4d4dc; -fx-font-size: 12px;" +
-                   "-fx-border-color: #2a2a30; -fx-border-radius: 8; -fx-background-radius: 8;" +
+                   "-fx-border-color: rgba(139,92,246,0.08); -fx-border-radius: 8; -fx-background-radius: 8;" +
                    "-fx-padding: 7 10; -fx-cursor: hand;");
         return b;
     }
@@ -1130,23 +1130,23 @@ public class ProfilesPage extends BasePage {
         TextField tf = new TextField();
         tf.setPromptText(prompt);
         tf.setPrefWidth(width);
-        tf.setStyle("-fx-background-color: #1a1a20; -fx-text-fill: #e8e8ec;" +
-                    "-fx-prompt-text-fill: #5f5f6c; -fx-border-color: #2a2a30;" +
+        tf.setStyle("-fx-background-color: #12122a; -fx-text-fill: #e8e8ec;" +
+                    "-fx-prompt-text-fill: #5f5f6c; -fx-border-color: rgba(139,92,246,0.08);" +
                     "-fx-border-radius: 8; -fx-background-radius: 8; -fx-font-size: 12px; -fx-padding: 8 12;");
         return tf;
     }
 
     private void styleField(TextField tf) {
-        tf.setStyle("-fx-background-color: #1a1a20; -fx-text-fill: #e8e8ec;" +
+        tf.setStyle("-fx-background-color: #12122a; -fx-text-fill: #e8e8ec;" +
                     "-fx-prompt-text-fill: #5f5f6c;" +
-                    "-fx-border-color: #2a2a30; -fx-border-radius: 8;" +
+                    "-fx-border-color: rgba(139,92,246,0.08); -fx-border-radius: 8;" +
                     "-fx-background-radius: 8; -fx-font-size: 13px; -fx-padding: 9 12;");
     }
 
     private void styleCombo(ComboBox<String> box) {
         box.setMaxWidth(Double.MAX_VALUE);
-        box.setStyle("-fx-background-color: #1a1a20;" +
-                     "-fx-border-color: #2a2a30; -fx-border-radius: 8;" +
+        box.setStyle("-fx-background-color: #12122a;" +
+                     "-fx-border-color: rgba(139,92,246,0.08); -fx-border-radius: 8;" +
                      "-fx-background-radius: 8;");
         box.setCellFactory(lv -> darkCell(box, false));
         box.setButtonCell(darkCell(box, true));
@@ -1158,10 +1158,10 @@ public class ProfilesPage extends BasePage {
                 super.updateItem(item, empty);
                 if (empty || item == null) {
                     setText(isButton ? box.getPromptText() : null);
-                    setStyle("-fx-text-fill: #6e7681; -fx-background-color: #1a1a20;");
+                    setStyle("-fx-text-fill: #6e7681; -fx-background-color: #12122a;");
                 } else {
                     setText(item);
-                    setStyle("-fx-text-fill: #e8e8ec; -fx-background-color: #1a1a20;");
+                    setStyle("-fx-text-fill: #e8e8ec; -fx-background-color: #12122a;");
                 }
             }
         };

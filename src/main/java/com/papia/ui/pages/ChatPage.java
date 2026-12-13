@@ -26,8 +26,8 @@ import java.util.Set;
  */
 public class ChatPage extends BasePage {
 
-    private static final String CARD = "-fx-background-color: #16161c; -fx-background-radius: 12;" +
-                                       "-fx-border-color: #26262e; -fx-border-radius: 12;";
+    private static final String CARD = "-fx-background-color: #10102a; -fx-background-radius: 12;" +
+                                       "-fx-border-color: rgba(139,92,246,0.08); -fx-border-radius: 12;";
 
     private VBox body;
     private Label countLabel;
@@ -50,11 +50,11 @@ public class ChatPage extends BasePage {
         body = new VBox(14);
         VBox content = new VBox(20, header, body);
         content.setPadding(new Insets(28, 32, 32, 32));
-        content.setStyle("-fx-background-color: #111114;");
+        content.setStyle("-fx-background-color: #0a0a1a;");
         ScrollPane sp = new ScrollPane(content);
         sp.setFitToWidth(true);
         sp.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        sp.setStyle("-fx-background: #111114; -fx-background-color: #111114;");
+        sp.setStyle("-fx-background: #0a0a1a; -fx-background-color: #0a0a1a;");
         poll.setCycleCount(Animation.INDEFINITE);
         sp.visibleProperty().addListener((o, a, b) -> {
             visible = b;
@@ -114,7 +114,7 @@ public class ChatPage extends BasePage {
 
         TextField name = new TextField();
         name.setPromptText("Discord username of an ORPHIX player");
-        name.setStyle("-fx-background-color: #1a1a20; -fx-text-fill: #e8e8ec; -fx-prompt-text-fill: #5f5f6c;" +
+        name.setStyle("-fx-background-color: #12122a; -fx-text-fill: #e8e8ec; -fx-prompt-text-fill: #5f5f6c;" +
                       "-fx-border-color: #2a2a30; -fx-border-radius: 8; -fx-background-radius: 8; -fx-padding: 9 12;");
         HBox.setHgrow(name, Priority.ALWAYS);
         Button add = primaryBtn("Send request");
@@ -162,15 +162,27 @@ public class ChatPage extends BasePage {
             .sorted((a, b) -> Boolean.compare(b.online(), a.online())).toList();
         int i = 0;
         for (OrphixServices.Friend fr : sorted) {
-            Button discord = ghostBtn("Open Discord");
+            java.util.List<Button> btns = new java.util.ArrayList<>();
+            if (fr.online() && fr.activity() != null && fr.activity().contains(".")) {
+                Button join = primaryBtn("Join");
+                join.setGraphic(Components.icon(Icons.PLAY, 13, "ico-dark"));
+                join.setOnAction(e -> {
+                    SoundFX.click();
+                    mw.requestLaunch(fr.activity());
+                });
+                btns.add(join);
+            }
+            Button discord = ghostBtn("Discord");
             discord.setOnAction(e -> LauncherConfig.openUrl("https://discord.com/users/" + fr.id()));
+            btns.add(discord);
             Button more = ghostBtn("⋯");
             more.setOnAction(e -> mw.overlay.menu(more, true,
                 Overlay.Item.danger(Icons.DELETE, "Remove friend", () -> mw.overlay.confirm("Remove friend",
                     "Remove " + fr.name() + " from your friends?", "Remove", true,
                     () -> act(more, () -> mw.services.removeFriend(fr.id()), null)))));
+            btns.add(more);
             String status = fr.online() ? (fr.activity() == null || fr.activity().isBlank() ? "Online" : fr.activity()) : "Offline";
-            HBox r = row(fr, status, discord, more);
+            HBox r = row(fr, status, btns.toArray(new Button[0]));
             body.getChildren().add(r);
             CardAnimations.animateIn(r, i++);
         }
@@ -208,7 +220,7 @@ public class ChatPage extends BasePage {
         avatar.setMaxSize(40, 40);
         Circle bg = new Circle(20, javafx.scene.paint.Color.web("#2a1a0a"));
         Label initial = new Label(f.name() == null || f.name().isEmpty() ? "?" : f.name().substring(0, 1).toUpperCase());
-        initial.setStyle("-fx-text-fill: #f97316; -fx-font-weight: bold; -fx-font-size: 16px;");
+        initial.setStyle("-fx-text-fill: #a78bfa; -fx-font-weight: bold; -fx-font-size: 16px;");
         avatar.getChildren().addAll(bg, initial);
         if (f.avatarUrl() != null) {
             ImageView iv = new ImageView(new Image(f.avatarUrl(), 40, 40, true, true, true));
@@ -216,7 +228,7 @@ public class ChatPage extends BasePage {
             avatar.getChildren().add(iv);
         }
         Circle dot = new Circle(6, javafx.scene.paint.Color.web(f.online() ? "#22c55e" : "#4a4a55"));
-        dot.setStroke(javafx.scene.paint.Color.web("#16161c"));
+        dot.setStroke(javafx.scene.paint.Color.web("#10102a"));
         dot.setStrokeWidth(2);
         StackPane.setAlignment(dot, Pos.BOTTOM_RIGHT);
         if ("friend".equals(f.status())) avatar.getChildren().add(dot);

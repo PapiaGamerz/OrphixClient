@@ -38,7 +38,7 @@ public final class LauncherConfig {
      * Empty = online features (Discord link, cape, friends) show as unavailable.
      * Can be overridden per install in Settings or with -Dorphix.api=...
      */
-    public static final String SERVICES_URL = "https://api.orphix.bond";
+    public static final String SERVICES_URL = "https://orphix.bond";
 
     public static final String SKIN_EDIT_URL  =
         "https://www.minecraft.net/en-us/msaprofile/mygames/editskin";

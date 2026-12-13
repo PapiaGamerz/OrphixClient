@@ -28,7 +28,7 @@ import java.nio.file.Files;
 /** Skin (3D preview, custom PNG) and ORPHIX cosmetics: Discord-linked free ORPHIX cape. */
 public class LooksPage extends BasePage {
 
-    private static final String CARD = "-fx-background-color: #16161c; -fx-background-radius: 14;" +
+    private static final String CARD = "-fx-background-color: #10102a; -fx-background-radius: 14;" +
                                        "-fx-border-color: #26262e; -fx-border-radius: 14;";
 
     private SkinViewer viewer;
@@ -59,10 +59,10 @@ public class LooksPage extends BasePage {
         viewerBox.setMinWidth(220);
         viewerBox.setMaxWidth(280);
         viewerBox.setMaxHeight(360);
-        viewerBox.setStyle(CARD + "-fx-background-color: radial-gradient(center 50% 45%, radius 60%, #1f140a, #141418);");
+        viewerBox.setStyle(CARD + "-fx-background-color: radial-gradient(center 50% 45%, radius 60%, #1a0e2e, #0e0e1e);");
         accountLabel = new Label();
         accountLabel.setStyle("-fx-text-fill: white; -fx-font-size: 15px; -fx-font-weight: bold;");
-        Label drag = new Label("Drag to rotate");
+        Label drag = new Label("Drag to rotate · Scroll to zoom");
         drag.setStyle("-fx-text-fill: #6b6b78; -fx-font-size: 11px;");
         StackPane.setAlignment(accountLabel, Pos.TOP_LEFT);
         StackPane.setMargin(accountLabel, new Insets(14, 16, 0, 16));
@@ -106,7 +106,7 @@ public class LooksPage extends BasePage {
         Label redeemTitle = cardTitle("Redeem Code");
         Label redeemSub = muted("Enter a premium code to unlock Nova Skins and other premium features.");
         premiumBadge = new Label();
-        premiumBadge.setStyle("-fx-text-fill: #f97316; -fx-font-size: 12px; -fx-font-weight: bold;");
+        premiumBadge.setStyle("-fx-text-fill: #a78bfa; -fx-font-size: 12px; -fx-font-weight: bold;");
         TextField codeField = new TextField();
         codeField.setPromptText("Enter redeem code…");
         codeField.setMaxWidth(280);
@@ -249,6 +249,7 @@ public class LooksPage extends BasePage {
         try {
             SkinTools.reset(mw, a);
             mw.notifyAccountChanged();
+            viewer.resetView();
             refreshSkin();
             setSkinStatus("Skin reset.", true);
         } catch (Exception ex) {
@@ -505,7 +506,7 @@ public class LooksPage extends BasePage {
         StackPane box = new StackPane();
         box.setMinSize(110, 150);
         box.setMaxSize(110, 150);
-        box.setStyle("-fx-background-color: #111114; -fx-background-radius: 12; -fx-border-color: #2a2a30; -fx-border-radius: 12;");
+        box.setStyle("-fx-background-color: #0a0a1a; -fx-background-radius: 12; -fx-border-color: rgba(139,92,246,0.08); -fx-border-radius: 12;");
         if (cape != null && cape.textureUrl() != null) {
             // back face of the cape texture: x 12..22, y 1..17 on a 64x32 sheet
             Image tex = new Image(cape.textureUrl(), true);
@@ -537,7 +538,7 @@ public class LooksPage extends BasePage {
         dot.setMinSize(22, 22);
         dot.setAlignment(Pos.CENTER);
         dot.setStyle(done
-            ? "-fx-background-color: #f97316; -fx-text-fill: #1a0800; -fx-background-radius: 11; -fx-font-weight: bold; -fx-font-size: 11px;"
+            ? "-fx-background-color: #7c3aed; -fx-text-fill: white; -fx-background-radius: 11; -fx-font-weight: bold; -fx-font-size: 11px;"
             : "-fx-border-color: #3a3a44; -fx-border-radius: 11; -fx-text-fill: #8b8b9a; -fx-font-size: 11px;");
         Label l = new Label(text);
         l.setStyle("-fx-text-fill: " + (done ? "#e8e8ec" : "#8b8b9a") + "; -fx-font-size: 12px;");

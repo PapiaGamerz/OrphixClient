@@ -9,7 +9,8 @@
     "CameraMixin",
     "LoadingOverlayMixin",
     "GuiMixin",
-    "MouseHandlerMixin"
+    "MouseHandlerMixin",
+    "ClientPacketListenerMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }
