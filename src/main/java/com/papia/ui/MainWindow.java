@@ -247,7 +247,7 @@ public class MainWindow {
                 Platform.runLater(() -> {
                     if (r == null) {
                         overlay.toast("ORPHIX is up to date (v" + com.papia.util.LauncherConfig.VERSION + ")", false);
-                    } else if (!com.papia.manager.Updater.canSelfUpdate() || r.zipUrl() == null) {
+                    } else if (!com.papia.manager.Updater.canSelfUpdate() || (r.zipUrl() == null && r.exeUrl() == null)) {
                         overlay.toast("ORPHIX " + r.version() + " is available on GitHub.", false);
                     } else if (gameProcess != null && gameProcess.isAlive()) {
                         overlay.toast("ORPHIX " + r.version() + " is available: it installs the next time ORPHIX starts.", false);
@@ -271,14 +271,20 @@ public class MainWindow {
         Label status = Components.label("Downloading ORPHIX Launcher " + r.version() + "...", "muted");
         box.getChildren().setAll(Components.label("Updating ORPHIX", "modal-title"), status, bar);
         overlay.showModal(box, false);
+        java.util.function.Consumer<String> progressCb = msg -> Platform.runLater(() -> {
+            status.setText(msg);
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)%").matcher(msg);
+            if (m.find()) bar.setProgress(Integer.parseInt(m.group(1)) / 100.0);
+            else if (msg.startsWith("Installing")) bar.setProgress(-1);
+        });
         Thread.ofVirtual().start(() -> {
             try {
-                com.papia.manager.Updater.downloadAndStage(r, pm.getDataRoot().resolve("updates"), msg -> Platform.runLater(() -> {
-                    status.setText(msg);
-                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)%").matcher(msg);
-                    if (m.find()) bar.setProgress(Integer.parseInt(m.group(1)) / 100.0);
-                    else if (msg.startsWith("Installing")) bar.setProgress(-1);
-                }));
+                java.nio.file.Path updatesDir = pm.getDataRoot().resolve("updates");
+                if (r.zipUrl() != null) {
+                    com.papia.manager.Updater.downloadAndStage(r, updatesDir, progressCb);
+                } else {
+                    com.papia.manager.Updater.downloadAndStageExe(r, updatesDir, progressCb);
+                }
                 Platform.runLater(() -> {
                     status.setText("Restarting ORPHIX...");
                     DiscordRPC.shutdown();
@@ -414,10 +420,38 @@ public class MainWindow {
     private void requestClose() {
         boolean gameRunning = gameProcess != null && gameProcess.isAlive();
         if (gameRunning) {
-            TrayManager.setMinecraftProcess(gameProcess);
-            TrayManager.hideToTray(stage);
+            VBox box = new VBox(14);
+            box.setPadding(new Insets(24));
+            box.setPrefWidth(420);
+
+            Label title = Components.label("Minecraft is Running", "modal-title");
+            Label msg = Components.label(
+                "Minecraft is still running. Do you want to close the game and exit ORPHIX?", "row-desc");
+            msg.setWrapText(true);
+
+            Button killBtn = Components.btn("Yes, Close Everything", "btn-primary");
+            killBtn.setMaxWidth(Double.MAX_VALUE);
+            killBtn.setOnAction(e -> {
+                overlay.closeModal();
+                TrayManager.quitAll();
+            });
+
+            Button minimizeBtn = Components.btn("Hide to Tray", "btn-small");
+            minimizeBtn.setMaxWidth(Double.MAX_VALUE);
+            minimizeBtn.setOnAction(e -> {
+                overlay.closeModal();
+                TrayManager.setMinecraftProcess(gameProcess);
+                TrayManager.hideToTray(stage);
+            });
+
+            Button cancelBtn = Components.btn("Cancel");
+            cancelBtn.setMaxWidth(Double.MAX_VALUE);
+            cancelBtn.setOnAction(e -> overlay.closeModal());
+
+            box.getChildren().addAll(title, msg, killBtn, minimizeBtn, cancelBtn);
+            overlay.showModal(box, true);
         } else {
-            TrayManager.quitAll();   // also clears Discord presence
+            TrayManager.quitAll();
         }
     }
 

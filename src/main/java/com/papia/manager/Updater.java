@@ -31,7 +31,11 @@ import java.util.function.Consumer;
  */
 public final class Updater {
 
-    public record Release(String version, String notes, String pageUrl, String zipUrl, String shaUrl, long size) {}
+    public record Release(String version, String notes, String pageUrl, String zipUrl, String shaUrl, long size, String exeUrl, long exeSize) {
+        public Release(String version, String notes, String pageUrl, String zipUrl, String shaUrl, long size) {
+            this(version, notes, pageUrl, zipUrl, shaUrl, size, null, 0);
+        }
+    }
 
     private static final HttpClient HTTP = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(10))
@@ -68,6 +72,8 @@ public final class Updater {
         String zipName = "ORPHIX-Launcher-" + version + "-windows.zip";
         String zipUrl = null, shaUrl = null;
         long size = 0;
+        String exeUrl = null;
+        long exeSize = 0;
         for (JsonElement el : o.getAsJsonArray("assets")) {
             JsonObject a = el.getAsJsonObject();
             String name = a.get("name").getAsString();
@@ -76,10 +82,13 @@ public final class Updater {
                 size = a.get("size").getAsLong();
             } else if (name.equalsIgnoreCase(zipName + ".sha256")) {
                 shaUrl = a.get("browser_download_url").getAsString();
+            } else if (name.toLowerCase().endsWith(".exe")) {
+                exeUrl = a.get("browser_download_url").getAsString();
+                exeSize = a.get("size").getAsLong();
             }
         }
         String notes = o.has("body") && !o.get("body").isJsonNull() ? o.get("body").getAsString() : "";
-        return new Release(version, notes, o.get("html_url").getAsString(), zipUrl, shaUrl, size);
+        return new Release(version, notes, o.get("html_url").getAsString(), zipUrl, shaUrl, size, exeUrl, exeSize);
     }
 
     /** Compares dotted versions numerically ("2.0.10" > "2.0.9"). */
@@ -181,6 +190,63 @@ public final class Updater {
             } catch { "update failed: $_" | Out-File $log }
             Start-Process -FilePath $exe
             """.formatted(ProcessHandle.current().pid(), q(zip), q(appDir), q(exe));
+        Files.writeString(script, ps, StandardCharsets.UTF_8);
+        new ProcessBuilder("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+            "-WindowStyle", "Hidden", "-File", script.toString())
+            .redirectErrorStream(true).redirectOutput(workDir.resolve("update-helper.log").toFile()).start();
+    }
+
+    /**
+     * Downloads just the exe from the release and stages it via a PowerShell helper
+     * that swaps the running exe after this process exits.
+     */
+    public static void downloadAndStageExe(Release r, Path workDir, Consumer<String> status) throws Exception {
+        Path exe = appExe();
+        if (exe == null) throw new IOException("Updates install only in the ORPHIX Launcher app (.exe).");
+        if (r.exeUrl() == null) throw new IOException("This release has no exe download.");
+        Files.createDirectories(workDir);
+        Path dl = workDir.resolve("ORPHIX-Launcher-" + r.version() + ".exe");
+        Path part = workDir.resolve(dl.getFileName() + ".part");
+
+        HttpRequest req = HttpRequest.newBuilder(URI.create(r.exeUrl()))
+            .header("User-Agent", "ORPHIX-Launcher/" + LauncherConfig.VERSION).GET().build();
+        HttpResponse<InputStream> res = HTTP.send(req, HttpResponse.BodyHandlers.ofInputStream());
+        if (res.statusCode() != 200) throw new IOException("Download failed (HTTP " + res.statusCode() + ")");
+        long total = r.exeSize() > 0 ? r.exeSize() : res.headers().firstValueAsLong("Content-Length").orElse(-1);
+        try (InputStream in = res.body(); var out = Files.newOutputStream(part)) {
+            byte[] buf = new byte[64 * 1024];
+            long done = 0; int n, lastPct = -1;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                done += n;
+                if (total > 0) {
+                    int pct = (int) (done * 100 / total);
+                    if (pct != lastPct) { lastPct = pct; status.accept("Downloading update... " + pct + "%"); }
+                }
+            }
+            if (total > 0 && done != total) throw new IOException("The download was incomplete. Try again.");
+        }
+        Files.move(part, dl, StandardCopyOption.REPLACE_EXISTING);
+
+        status.accept("Installing update...");
+        Path script = workDir.resolve("apply-update.ps1");
+        String ps = """
+            $ErrorActionPreference = 'Stop'
+            $pidToWait = %d
+            $newExe = '%s'
+            $curExe = '%s'
+            $log = Join-Path (Split-Path $newExe) 'update.log'
+            try {
+              try { Wait-Process -Id $pidToWait -Timeout 60 } catch {}
+              $backup = $curExe + '.bak'
+              if (Test-Path $backup) { Remove-Item $backup -Force }
+              Rename-Item $curExe $backup -Force
+              Copy-Item $newExe $curExe -Force
+              Remove-Item $newExe -Force
+              "updated $(Get-Date)" | Out-File $log
+            } catch { "update failed: $_" | Out-File $log; if (Test-Path ($curExe + '.bak')) { Rename-Item ($curExe + '.bak') $curExe -Force } }
+            Start-Process -FilePath $curExe
+            """.formatted(ProcessHandle.current().pid(), q(dl), q(exe));
         Files.writeString(script, ps, StandardCharsets.UTF_8);
         new ProcessBuilder("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
             "-WindowStyle", "Hidden", "-File", script.toString())

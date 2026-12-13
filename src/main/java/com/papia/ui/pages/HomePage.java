@@ -1129,8 +1129,7 @@ public class HomePage extends BasePage {
                             updateLaunchButton();
                             showRunningState();
                             DiscordRPC.setPlaying(profile);
-                            if (!mw.settings.isKeepOpen())
-                                mw.stage.setIconified(true);
+                            mw.stage.setIconified(true);
                         } else if ("launch".equals(st)) {
                             lpTitle.setText("Starting Minecraft…");
                             lpDetail.setText("");
