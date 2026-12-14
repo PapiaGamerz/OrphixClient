@@ -53,7 +53,7 @@ public class OrphixClient implements ClientModInitializer {
 
             // Shift + 1-0 emotes
             if (mc.screen == null && mc.player != null) {
-                long wnd = mc.getWindow().getWindow();
+                long wnd = mc.getWindow().handle();
                 boolean shift = org.lwjgl.glfw.GLFW.glfwGetKey(wnd, org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_SHIFT) == 1
                              || org.lwjgl.glfw.GLFW.glfwGetKey(wnd, org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_SHIFT) == 1;
                 if (shift) {

@@ -7,14 +7,30 @@ import com.orphix.client.voice.VoiceHud;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffectUtil;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.concurrent.ConcurrentLinkedDeque;
 
-/** ORPHIX HUD: info panel, armor status, emote popup, and custom crosshair. */
+/** ORPHIX HUD: info panel, armor, health, CPS, ping, potions, keystrokes, emotes, crosshair. */
 public class OrphixHud implements HudElement {
+
+    private static final ConcurrentLinkedDeque<Long> leftClicks = new ConcurrentLinkedDeque<>();
+    private static final ConcurrentLinkedDeque<Long> rightClicks = new ConcurrentLinkedDeque<>();
+
+    public static void onLeftClick() { leftClicks.add(System.currentTimeMillis()); }
+    public static void onRightClick() { rightClicks.add(System.currentTimeMillis()); }
+
+    private static int cps(ConcurrentLinkedDeque<Long> q) {
+        long now = System.currentTimeMillis();
+        while (!q.isEmpty() && now - q.peekFirst() > 1000) q.pollFirst();
+        return q.size();
+    }
 
     @Override
     public void render(GuiGraphics g, net.minecraft.client.DeltaTracker tick) {
@@ -23,29 +39,33 @@ public class OrphixHud implements HudElement {
 
         OrphixConfig c = OrphixConfig.get();
 
-        // \u2500\u2500 info panel \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
         if (c.hudEnabled) renderInfoPanel(g, mc, c);
-
-        // \u2500\u2500 armor HUD \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
         if (c.armorHud) renderArmorHud(g, mc);
-
-        // \u2500\u2500 emote popup \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+        if (c.healthHud && mc.screen == null) renderHealthHud(g, mc);
+        if (c.hudPotions && mc.screen == null) renderPotionHud(g, mc);
+        if (c.hudKeystrokes && mc.screen == null) renderKeystrokes(g, mc);
         renderEmotePopup(g, mc);
-
-        // \u2500\u2500 custom crosshair \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
         if (!"default".equals(c.crosshairStyle) && mc.screen == null && !mc.options.hideGui)
             renderCrosshair(g, mc, c.crosshairStyle);
-
-        // ── voice chat indicator ─────────────────────────────────────────
         if (c.voiceEnabled && mc.screen == null)
             VoiceHud.render(g, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
     }
 
     private void renderInfoPanel(GuiGraphics g, Minecraft mc, OrphixConfig c) {
         List<String> lines = new ArrayList<>();
-        if (c.hudWatermark) lines.add("\ue0f0 " + mc.getUser().getName());
+        if (c.hudWatermark) lines.add(" " + mc.getUser().getName());
         if (c.hudFps) lines.add("FPS " + mc.getFps());
+        if (c.hudPing) {
+            var info = mc.getConnection() != null ? mc.getConnection().getPlayerInfo(mc.player.getUUID()) : null;
+            if (info != null) lines.add("PING " + info.getLatency() + " ms");
+        }
+        if (c.hudCps) lines.add("CPS " + cps(leftClicks) + " | " + cps(rightClicks));
         if (c.hudCoords) lines.add(String.format("XYZ %d / %d / %d", mc.player.getBlockX(), mc.player.getBlockY(), mc.player.getBlockZ()));
+        if (c.hudDirection) {
+            String[] dirs = {"S", "SW", "W", "NW", "N", "NE", "E", "SE"};
+            int idx = (int) ((mc.player.getYRot() % 360 + 360 + 22.5) / 45) % 8;
+            lines.add("DIR " + dirs[idx]);
+        }
         if (c.hudMemory) {
             Runtime rt = Runtime.getRuntime();
             lines.add(String.format("MEM %d / %d MB", (rt.totalMemory() - rt.freeMemory()) >> 20, rt.maxMemory() >> 20));
@@ -65,11 +85,13 @@ public class OrphixHud implements HudElement {
 
         g.pose().pushMatrix();
         g.pose().scale(scale, scale);
-        g.fill(x, y, x + boxW, y + boxH, 0x90111114);
-        g.fill(x, y, x + 2, y + boxH, 0xFFF97316);
+        g.fill(x, y, x + boxW, y + boxH, 0x90080818);
+        g.fill(x, y, x + 2, y + boxH, 0xFF8B5CF6);
         for (int i = 0; i < lines.size(); i++) {
             String s = lines.get(i);
-            g.drawString(font, s, x + 6, y + 3 + i * lineH, s.startsWith("ZOOM") ? 0xFFF97316 : s.startsWith("\ue0f0") ? 0xFFFFFFFF : 0xFFE8E8EC, true);
+            int color = s.startsWith("ZOOM") || s.startsWith("PING") ? 0xFF8B5CF6
+                : s.startsWith("") ? 0xFFFFFFFF : 0xFFEAEAF4;
+            g.drawString(font, s, x + 6, y + 3 + i * lineH, color, true);
         }
         g.pose().popMatrix();
     }
@@ -84,8 +106,8 @@ public class OrphixHud implements HudElement {
         int panelW = 22, panelH = slots.length * 20 + (offhand.isEmpty() ? 4 : 24);
         int px = sw - panelW - 6, py = sh / 2 - panelH / 2;
 
-        g.fill(px - 2, py - 2, px + panelW + 2, py + panelH + 2, 0x70111114);
-        g.fill(px + panelW, py - 2, px + panelW + 2, py + panelH + 2, 0xAFF97316);
+        g.fill(px - 2, py - 2, px + panelW + 2, py + panelH + 2, 0x70080818);
+        g.fill(px + panelW, py - 2, px + panelW + 2, py + panelH + 2, 0xAF8B5CF6);
 
         int iy = py;
         for (EquipmentSlot slot : slots) {
@@ -111,6 +133,94 @@ public class OrphixHud implements HudElement {
         }
     }
 
+    private void renderHealthHud(GuiGraphics g, Minecraft mc) {
+        var font = mc.font;
+        int sw = g.guiWidth();
+        float health = mc.player.getHealth();
+        float maxHealth = mc.player.getMaxHealth();
+        float absorption = mc.player.getAbsorptionAmount();
+        int armor = mc.player.getArmorValue();
+
+        int bx = sw / 2 + 95, by = g.guiHeight() - 50;
+        int bw = 60, bh = 24;
+        g.fill(bx, by, bx + bw, by + bh, 0x80080818);
+        g.fill(bx, by, bx + 1, by + bh, 0xFF8B5CF6);
+
+        String hp = String.format("%.0f/%.0f", health, maxHealth);
+        g.drawString(font, hp, bx + 4, by + 3, health > maxHealth * 0.3f ? 0xFFEF4444 : 0xFF22C55E, true);
+        if (absorption > 0) {
+            g.drawString(font, String.format("+%.0f", absorption), bx + 4 + font.width(hp) + 4, by + 3, 0xFFFBBF24, true);
+        }
+        g.drawString(font, armor + " AP", bx + 4, by + 14, 0xFF8B8B9A, true);
+    }
+
+    private void renderPotionHud(GuiGraphics g, Minecraft mc) {
+        Collection<MobEffectInstance> effects = mc.player.getActiveEffects();
+        if (effects.isEmpty()) return;
+
+        var font = mc.font;
+        int sw = g.guiWidth();
+        int x = sw - 6, y = 30;
+
+        for (MobEffectInstance effect : effects) {
+            String name = effect.getEffect().value().getDescriptionId();
+            String shortName = name.contains(".") ? name.substring(name.lastIndexOf('.') + 1) : name;
+            shortName = shortName.substring(0, 1).toUpperCase() + shortName.substring(1);
+            if (shortName.length() > 12) shortName = shortName.substring(0, 10) + "..";
+
+            int amp = effect.getAmplifier();
+            String level = amp > 0 ? " " + toRoman(amp + 1) : "";
+            String dur = MobEffectUtil.formatDuration(effect, 1f, mc.level.tickRateManager().tickrate()).getString();
+
+            String text = shortName + level + " " + dur;
+            int tw = font.width(text);
+            int lx = x - tw - 8;
+
+            g.fill(lx, y, x, y + 12, 0x80080818);
+            int color = effect.getEffect().value().getColor();
+            if (color == 0) color = 0xFF8B5CF6;
+            else color = 0xFF000000 | color;
+            g.drawString(font, text, lx + 4, y + 2, color, true);
+            y += 14;
+        }
+    }
+
+    private static String toRoman(int n) {
+        return switch (n) {
+            case 1 -> "I"; case 2 -> "II"; case 3 -> "III"; case 4 -> "IV"; case 5 -> "V";
+            default -> String.valueOf(n);
+        };
+    }
+
+    private void renderKeystrokes(GuiGraphics g, Minecraft mc) {
+        int sw = g.guiWidth(), sh = g.guiHeight();
+        int bx = sw / 2 - 80, by = sh - 70;
+        int ks = 18, gap = 2;
+
+        boolean w = mc.options.keyUp.isDown(), a = mc.options.keyLeft.isDown(),
+            s = mc.options.keyDown.isDown(), d = mc.options.keyRight.isDown(),
+            space = mc.options.keyJump.isDown(), shift = mc.options.keySprint.isDown(),
+            lmb = mc.options.keyAttack.isDown(), rmb = mc.options.keyUse.isDown();
+
+        drawKey(g, mc, bx + ks + gap, by, ks, "W", w);
+        drawKey(g, mc, bx, by + ks + gap, ks, "A", a);
+        drawKey(g, mc, bx + ks + gap, by + ks + gap, ks, "S", s);
+        drawKey(g, mc, bx + (ks + gap) * 2, by + ks + gap, ks, "D", d);
+
+        int mbW = (ks * 3 + gap * 2 - gap) / 2;
+        drawKey(g, mc, bx, by + (ks + gap) * 2, mbW, "LMB", lmb);
+        drawKey(g, mc, bx + mbW + gap, by + (ks + gap) * 2, mbW, "RMB", rmb);
+    }
+
+    private void drawKey(GuiGraphics g, Minecraft mc, int x, int y, int size, String label, boolean pressed) {
+        int bg = pressed ? 0xC08B5CF6 : 0x80080818;
+        int border = pressed ? 0xFF8B5CF6 : 0xFF1E1E3A;
+        g.fill(x, y, x + size, y + size, border);
+        g.fill(x + 1, y + 1, x + size - 1, y + size - 1, bg);
+        int tw = mc.font.width(label);
+        g.drawString(mc.font, label, x + (size - tw) / 2, y + (size - 8) / 2, 0xFFFFFFFF, true);
+    }
+
     private void renderEmotePopup(GuiGraphics g, Minecraft mc) {
         String emote = Emotes.activeEmote();
         if (emote == null) return;
@@ -119,21 +229,21 @@ public class OrphixHud implements HudElement {
         float alpha = Emotes.activeAlpha();
         int a = Math.round(alpha * 255);
         int textColor = (a << 24) | 0xFFFFFF;
-        int bgColor = (Math.round(alpha * 0x90) << 24) | 0x111114;
+        int bgColor = (Math.round(alpha * 0x90) << 24) | 0x080818;
 
         int tw = font.width(emote);
         int cx = g.guiWidth() / 2;
         int y = g.guiHeight() / 2 - 50;
 
         g.fill(cx - tw / 2 - 10, y - 4, cx + tw / 2 + 10, y + 14, bgColor);
-        g.fill(cx - tw / 2 - 10, y - 4, cx - tw / 2 - 8, y + 14, (a << 24) | 0xF97316);
+        g.fill(cx - tw / 2 - 10, y - 4, cx - tw / 2 - 8, y + 14, (a << 24) | 0x8B5CF6);
         g.drawString(font, emote, cx - tw / 2, y, textColor, true);
     }
 
     private void renderCrosshair(GuiGraphics g, Minecraft mc, String style) {
         int cx = g.guiWidth() / 2, cy = g.guiHeight() / 2;
         int color = 0xDDFFFFFF;
-        int glow = 0x40F97316;
+        int glow = 0x408B5CF6;
 
         switch (style) {
             case "circle" -> {
@@ -143,7 +253,7 @@ public class OrphixHud implements HudElement {
                     int y = cy + (int) Math.round(5 * Math.sin(rad));
                     g.fill(x, y, x + 1, y + 1, color);
                 }
-                g.fill(cx, cy, cx + 1, cy + 1, 0xFFF97316);
+                g.fill(cx, cy, cx + 1, cy + 1, 0xFF8B5CF6);
             }
             case "plus" -> {
                 g.fill(cx - 5, cy, cx + 6, cy + 1, color);

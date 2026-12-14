@@ -120,6 +120,15 @@ public class OrphixSettingsScreen extends Screen {
         toggle(cx + half + 6, y, half, () -> "Zoom indicator: " + onOff(c.hudZoom), () -> c.hudZoom = !c.hudZoom);
         y += 24;
         toggle(cx, y, half, () -> "Armor HUD: " + onOff(c.armorHud), () -> c.armorHud = !c.armorHud);
+        toggle(cx + half + 6, y, half, () -> "Health HUD: " + onOff(c.healthHud), () -> c.healthHud = !c.healthHud);
+        y += 24;
+        toggle(cx, y, half, () -> "CPS Counter: " + onOff(c.hudCps), () -> c.hudCps = !c.hudCps);
+        toggle(cx + half + 6, y, half, () -> "Ping: " + onOff(c.hudPing), () -> c.hudPing = !c.hudPing);
+        y += 24;
+        toggle(cx, y, half, () -> "Potion Effects: " + onOff(c.hudPotions), () -> c.hudPotions = !c.hudPotions);
+        toggle(cx + half + 6, y, half, () -> "Direction: " + onOff(c.hudDirection), () -> c.hudDirection = !c.hudDirection);
+        y += 24;
+        toggle(cx, y, half, () -> "Keystrokes: " + onOff(c.hudKeystrokes), () -> c.hudKeystrokes = !c.hudKeystrokes);
         toggle(cx + half + 6, y, half, () -> "Crosshair: " + c.crosshairStyle, () -> {
             String[] styles = {"default", "circle", "plus", "dot"};
             int i = java.util.Arrays.asList(styles).indexOf(c.crosshairStyle);
@@ -179,8 +188,8 @@ public class OrphixSettingsScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        panel(g, px, py, pw, ph, 0xF0121216, 0xFF26262E);
-        g.fill(px + 1, py + 1, px + 104, py + ph - 1, 0xFF0F0F13);
+        panel(g, px, py, pw, ph, 0xF00A0A1A, 0xFF1E1E3A);
+        g.fill(px + 1, py + 1, px + 104, py + ph - 1, 0xFF080818);
         OrphixUi.logo(g, px + 8, py + 8, 20, 1f);
         OrphixUi.pixelText(g, "ORPHIX", px + 33, py + 11, 1, 0xFFFFFFFF);
         g.drawString(font, "Settings", px + 33, py + 20, MUTED, false);
@@ -189,7 +198,7 @@ public class OrphixSettingsScreen extends Screen {
 
         if (tab == Tab.FPS) {
             String rec = "Recommended for this PC: " + FpsPresets.recommended();
-            g.drawString(font, rec, cx, cy + 2, ORANGE, false);
+            g.drawString(font, rec, cx, cy + 2, ACCENT, false);
         }
         if (tab == Tab.EMOTES) drawEmotes(g);
         if (tab == Tab.PERF) drawPerformance(g);
@@ -218,7 +227,7 @@ public class OrphixSettingsScreen extends Screen {
             int x = cx + col * (bw + 6), y = cy + 46 + row * 20;
             panel(g, x, y, bw, 17, SURFACE, BORDER);
             String key = "Shift+" + ((i + 1) % 10);
-            g.drawString(font, key, x + 6, y + 5, ORANGE, false);
+            g.drawString(font, key, x + 6, y + 5, ACCENT, false);
             g.drawString(font, names[i], x + 52, y + 5, 0xFFE8E8EC, false);
         }
     }
@@ -246,7 +255,7 @@ public class OrphixSettingsScreen extends Screen {
         String tip = max < 2000 ? "Low memory: use the Low or Ultra Low preset." :
             minecraft.options.renderDistance().get() > 12 && fps < 50 ? "Tip: lower render distance for higher FPS." :
             "Everything looks fine.";
-        g.drawString(font, tip, cx, y + 14, max < 2000 ? 0xFFFBBF24 : 0xFF4ADE80, false);
+        g.drawString(font, tip, cx, y + 14, max < 2000 ? 0xFFFBBF24 : 0xFFA78BFA, false);
     }
 
     // ── helpers ───────────────────────────────────────────────────────────

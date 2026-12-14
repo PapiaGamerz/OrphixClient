@@ -9,7 +9,7 @@ import java.util.Map;
 public final class OrphixUi {
 
     public static final int BG = 0xFF111114, SURFACE = 0xFF16161C, SURFACE2 = 0xFF1E1E26, BORDER = 0xFF2A2A30;
-    public static final int ORANGE = 0xFFF97316, ORANGE_DARK = 0xFFEA580C, TEXT = 0xFFE8E8EC, MUTED = 0xFF8B8B9A;
+    public static final int ORANGE = 0xFF8B5CF6, ORANGE_DARK = 0xFF7C3AED, TEXT = 0xFFE8E8EC, MUTED = 0xFF8B8B9A;
 
     private OrphixUi() {}
 

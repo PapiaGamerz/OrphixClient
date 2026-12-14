@@ -42,6 +42,24 @@ public final class OrphixConfig {
     // armor HUD
     public boolean armorHud = true;
 
+    // health HUD
+    public boolean healthHud = true;
+
+    // CPS counter
+    public boolean hudCps = false;
+
+    // ping
+    public boolean hudPing = true;
+
+    // potion effects
+    public boolean hudPotions = true;
+
+    // keystrokes
+    public boolean hudKeystrokes = false;
+
+    // direction
+    public boolean hudDirection = false;
+
     // crosshair
     public String crosshairStyle = "default"; // default | circle | plus | dot
 

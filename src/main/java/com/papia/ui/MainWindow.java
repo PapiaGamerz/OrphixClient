@@ -63,7 +63,7 @@ public class MainWindow {
     public Stage stage;
     public Overlay overlay;
 
-    private final Map<String, BasePage>  pages        = new LinkedHashMap<>();
+    public final Map<String, BasePage>  pages        = new LinkedHashMap<>();
     private final Map<String, Region>    panes        = new LinkedHashMap<>();
     private final Map<String, NavItem>   navItems     = new LinkedHashMap<>();
     private final List<Runnable>         profileListeners = new ArrayList<>();
@@ -77,7 +77,8 @@ public class MainWindow {
         Map.entry("emotes", "Emotes"),     Map.entry("voice", "Voice"),
         Map.entry("store", "Store"),
         Map.entry("settings", "Settings"), Map.entry("account", "Accounts"),
-        Map.entry("partners", "Partners"), Map.entry("console", "Console"));
+        Map.entry("partners", "Partners"), Map.entry("console", "Console"),
+        Map.entry("shaders", "Shaders"), Map.entry("localserver", "Local Server"));
 
     private StackPane pageHost;
     private Label     headerTitle, mcName, mcType;
@@ -166,6 +167,8 @@ public class MainWindow {
         pages.put("account",  new AccountPage(this));
         pages.put("partners", new PartnersPage(this));
         pages.put("console",  new ConsolePage(this));
+        pages.put("shaders",     new ShadersPage(this));
+        pages.put("localserver", new LocalServerPage(this));
 
         // window size
         Rectangle2D screen = Screen.getPrimary().getVisualBounds();
@@ -512,7 +515,9 @@ public class MainWindow {
             navItem("mods",     "MODS",     Icons.EXTENSION),
             navItem("wardrobe", "WARDROBE", Icons.WARDROBE),
             navItem("emotes",   "EMOTES",   Icons.EMOJI),
-            navItem("voice",    "VOICE",    Icons.MIC));
+            navItem("voice",    "VOICE",    Icons.MIC),
+            navItem("shaders", "SHADERS",  Icons.SHADER),
+            navItem("localserver", "SERVERS", Icons.DNS));
         mainItems.setAlignment(Pos.CENTER_LEFT);
 
         ScrollPane navScroll = new ScrollPane(mainItems);

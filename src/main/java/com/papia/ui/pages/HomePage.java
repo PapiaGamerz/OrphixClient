@@ -641,6 +641,8 @@ public class HomePage extends BasePage {
             sectionChip("Mods",     Icons.EXTENSION, "mods"),
             sectionChip("Looks",    Icons.PERSON, "looks"),
             sectionChip("Versions", Icons.LAYERS, "explore"),
+            sectionChip("Shaders", Icons.SHADER, "shaders"),
+            sectionChip("Console", Icons.TERMINAL, "console"),
             sectionChip("Settings", Icons.GEAR, "settings"));
 
         VBox box = new VBox(10);
@@ -1241,7 +1243,11 @@ public class HomePage extends BasePage {
                         String line;
                         while ((line = br.readLine()) != null) {
                             final String l = line;
-                            Platform.runLater(() -> appendLog(l));
+                            Platform.runLater(() -> {
+                                appendLog(l);
+                                ConsolePage cp = (ConsolePage) mw.pages.get("console");
+                                if (cp != null) cp.appendLine(l);
+                            });
                         }
                     } catch (Exception ignored) {}
                 });

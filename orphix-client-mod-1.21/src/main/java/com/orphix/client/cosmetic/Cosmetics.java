@@ -104,7 +104,7 @@ public final class Cosmetics {
                 mc.execute(() -> {
                     try {
                         NativeImage img = NativeImage.read(new ByteArrayInputStream(png));
-                        DynamicTexture dt = new DynamicTexture(img);
+                        DynamicTexture dt = new DynamicTexture(() -> "orphix_nova_skin", img);
                         Identifier id = Identifier.fromNamespaceAndPath("orphix", "nova_skin/" + hex);
                         mc.getTextureManager().register(id, dt);
                         novaSkinCache.put(uuid, Optional.of(new ClientAsset.ResourceTexture(id)));

@@ -130,6 +130,27 @@
                     </execution>
                 </executions>
             </plugin>
+            <!-- jpackage: produces OrphixLauncher.exe from the shaded JAR -->
+            <plugin>
+                <groupId>org.panteleyev</groupId>
+                <artifactId>jpackage-maven-plugin</artifactId>
+                <version>1.6.5</version>
+                <configuration>
+                    <name>OrphixLauncher</name>
+                    <appVersion>${orphix.version}</appVersion>
+                    <vendor>ORPHIX</vendor>
+                    <description>ORPHIX Client Launcher</description>
+                    <mainJar>orphix-client-${project.version}.jar</mainJar>
+                    <mainClass>com.papia.Main</mainClass>
+                    <input>${orphix.buildDir}</input>
+                    <destination>${orphix.buildDir}/installer</destination>
+                    <type>APP_IMAGE</type>
+                    <winConsole>false</winConsole>
+                    <javaOptions>
+                        <option>--add-opens=javafx.graphics/com.sun.javafx.sg.prism=ALL-UNNAMED</option>
+                    </javaOptions>
+                </configuration>
+            </plugin>
         </plugins>
     </build>
 </project>

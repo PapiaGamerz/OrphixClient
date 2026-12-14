@@ -8,8 +8,9 @@ import java.util.Map;
 /** Drawing helpers that need no textures or fonts (safe while resources are still loading). */
 public final class OrphixUi {
 
-    public static final int BG = 0xFF111114, SURFACE = 0xFF16161C, SURFACE2 = 0xFF1E1E26, BORDER = 0xFF2A2A30;
-    public static final int ORANGE = 0xFFF97316, ORANGE_DARK = 0xFFEA580C, TEXT = 0xFFE8E8EC, MUTED = 0xFF8B8B9A;
+    public static final int BG = 0xFF0A0A1A, SURFACE = 0xFF0E0E1E, SURFACE2 = 0xFF12122A, BORDER = 0xFF1E1E3A;
+    public static final int ACCENT = 0xFF8B5CF6, ACCENT_DARK = 0xFF7C3AED, TEXT = 0xFFEAEAF4, MUTED = 0xFF7C7C9A;
+    @Deprecated public static final int ORANGE = ACCENT, ORANGE_DARK = ACCENT_DARK;
 
     private OrphixUi() {}
 

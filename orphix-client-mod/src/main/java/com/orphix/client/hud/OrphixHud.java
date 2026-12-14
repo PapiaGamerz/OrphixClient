@@ -42,10 +42,10 @@ public class OrphixHud implements HudElement {
         g.pose().pushMatrix();
         g.pose().scale(scale, scale);
         g.fill(x, y, x + boxW, y + boxH, 0x90111114);
-        g.fill(x, y, x + 2, y + boxH, 0xFFF97316);
+        g.fill(x, y, x + 2, y + boxH, 0xFF8B5CF6);
         for (int i = 0; i < lines.size(); i++) {
             String s = lines.get(i);
-            g.text(font, s, x + 6, y + 3 + i * lineH, s.startsWith("ZOOM") ? 0xFFF97316 : s.startsWith("\ue0f0") ? 0xFFFFFFFF : 0xFFE8E8EC, true);
+            g.text(font, s, x + 6, y + 3 + i * lineH, s.startsWith("ZOOM") ? 0xFF8B5CF6 : s.startsWith("\ue0f0") ? 0xFFFFFFFF : 0xFFE8E8EC, true);
         }
         g.pose().popMatrix();
     }

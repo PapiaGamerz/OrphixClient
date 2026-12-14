@@ -79,11 +79,11 @@ public class OrphixMenuScreen extends Screen {
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         renderPanorama(g, partialTick);
         // legibility gradient: dark on the menu side, clear in the middle
-        g.fillGradient(0, 0, width, height, 0x80111114, 0xC0111114);
+        g.fillGradient(0, 0, width, height, 0x800A0A1A, 0xC00A0A1A);
         int half = width / 2;
         for (int i = 0; i < half; i += 4) {
             int a = (int) (0xE0 * (1 - (double) i / half));
-            g.fill(i, 0, i + 4, height, (a << 24) | 0x0B0B0D);
+            g.fill(i, 0, i + 4, height, (a << 24) | 0x060612);
         }
     }
 
@@ -95,7 +95,7 @@ public class OrphixMenuScreen extends Screen {
         // brand
         OrphixUi.logo(g, left, 20, 30, 1f);
         OrphixUi.pixelText(g, "ORPHIX", left + 38, 22, 2, 0xFFFFFFFF);
-        OrphixUi.pixelText(g, "CLIENT", left + 38, 40, 1, ORANGE);
+        OrphixUi.pixelText(g, "CLIENT", left + 38, 40, 1, ACCENT);
 
         int y = Math.max(70, height / 2 - 78) - 14;
         g.drawString(font, "Welcome back, " + minecraft.getUser().getName(), left, y, MUTED, false);

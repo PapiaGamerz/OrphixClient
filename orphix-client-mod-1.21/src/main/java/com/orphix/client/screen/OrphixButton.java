@@ -9,7 +9,7 @@ import net.minecraft.network.chat.Component;
 
 import static com.orphix.client.screen.OrphixUi.*;
 
-/** Flat ORPHIX-styled button: dark panel, orange when primary/selected, orange edge on hover. */
+/** Flat ORPHIX-styled button: dark panel, purple when primary/selected, purple edge on hover. */
 public class OrphixButton extends AbstractButton {
 
     private final Runnable action;
@@ -30,10 +30,10 @@ public class OrphixButton extends AbstractButton {
     protected void renderContents(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         int x = getX(), y = getY(), w = getWidth(), h = getHeight();
         boolean hover = active && mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
-        int fill = !active ? 0xC0141418 : primary ? (hover ? 0xFFFB923C : ORANGE) : (hover ? 0xE0241A12 : 0xC0141418);
-        int border = primary ? fill : hover ? ORANGE : 0x40FFFFFF;
+        int fill = !active ? 0xC00A0A18 : primary ? (hover ? 0xFFA78BFA : ACCENT) : (hover ? 0xE01A1030 : 0xC00A0A18);
+        int border = primary ? fill : hover ? ACCENT : 0x30FFFFFF;
         panel(g, x, y, w, h, fill, border);
-        if (hover && !primary) g.fill(x + 1, y + 2, x + 3, y + h - 2, ORANGE);
+        if (hover && !primary) g.fill(x + 1, y + 2, x + 3, y + h - 2, ACCENT);
         var font = Minecraft.getInstance().font;
         int color = !active ? 0xFF6B6B78 : primary ? 0xFFFFFFFF : TEXT;
         g.drawString(font, getMessage(), x + 12 + (hover && !primary ? 2 : 0), y + (h - 8) / 2, color, false);

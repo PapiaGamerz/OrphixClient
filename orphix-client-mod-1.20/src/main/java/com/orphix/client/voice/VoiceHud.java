@@ -13,7 +13,7 @@ public final class VoiceHud {
     private static final int ICON_SIZE = 12;
     private static final int PADDING = 4;
     private static final int BG_COLOR = 0x80000000;
-    private static final int ORANGE = 0xFFF97316;
+    private static final int ORANGE = 0xFF8B5CF6;
     private static final int RED = 0xFFEF4444;
     private static final int GREEN = 0xFF22C55E;
     private static final int WHITE = 0xFFE8E8EC;

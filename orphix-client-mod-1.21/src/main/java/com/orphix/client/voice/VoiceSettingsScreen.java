@@ -13,7 +13,7 @@ public class VoiceSettingsScreen extends Screen {
 
     private static final int BG = 0xE0111114;
     private static final int PANEL = 0xFF1A1A1F;
-    private static final int ORANGE = 0xFFF97316;
+    private static final int ORANGE = 0xFF8B5CF6;
     private static final int TEXT = 0xFFE8E8EC;
     private static final int DIM = 0xFF8B8B9A;
 
