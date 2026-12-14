@@ -63,6 +63,11 @@ public final class OrphixConfig {
     // crosshair
     public String crosshairStyle = "default"; // default | circle | plus | dot
 
+    // PVP
+    public boolean showHitbox = false;
+    public boolean playerHearts = false;
+    public boolean zoomEnabled = true;
+
     // emotes
     public boolean emotesEnabled = true;
 

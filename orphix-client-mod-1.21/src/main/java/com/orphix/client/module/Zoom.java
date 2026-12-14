@@ -17,6 +17,7 @@ public final class Zoom {
     /** Called every client tick with the key state. */
     public static void update(boolean keyDown, boolean keyPressedThisTick) {
         OrphixConfig c = OrphixConfig.get();
+        if (!c.zoomEnabled) { active = false; scrollLevel = -1; return; }
         if (c.zoomHold) active = keyDown;
         else if (keyPressedThisTick) active = !active;
         if (!active) scrollLevel = -1;

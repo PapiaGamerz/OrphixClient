@@ -19,7 +19,7 @@ import static com.orphix.client.screen.OrphixUi.*;
 /** ORPHIX Settings: FPS Boost, Zoom, HUD, Client and Performance. Changes save immediately. */
 public class OrphixSettingsScreen extends Screen {
 
-    private enum Tab { FPS("FPS Boost"), ZOOM("Zoom"), HUD("HUD"), PLAYER("Player"), CLIENT("Client"), EMOTES("Emotes"), VOICE("Voice Chat"), PERF("Performance");
+    private enum Tab { FPS("FPS Boost"), ZOOM("Zoom"), HUD("HUD"), PLAYER("Player"), PVP("PVP"), CLIENT("Client"), EMOTES("Emotes"), VOICE("Voice Chat"), PERF("Performance");
         final String label; Tab(String l) { label = l; } }
 
     private static Tab lastTab = Tab.FPS;
@@ -56,6 +56,7 @@ public class OrphixSettingsScreen extends Screen {
             case ZOOM -> zoomTab();
             case HUD -> hudTab();
             case PLAYER -> playerTab();
+            case PVP -> pvpTab();
             case CLIENT -> clientTab();
             case EMOTES -> emotesTab();
             case VOICE -> voiceTab();
@@ -150,6 +151,24 @@ public class OrphixSettingsScreen extends Screen {
         toggle(cx, y, cw, () -> "Gamertag in HUD: " + onOff(c.hudWatermark), () -> c.hudWatermark = !c.hudWatermark);
     }
 
+    private void pvpTab() {
+        OrphixConfig c = OrphixConfig.get();
+        int half = (cw - 6) / 2, y = cy + 4;
+        toggle(cx, y, cw, () -> "Show Player Hitbox: " + onOff(c.showHitbox), () -> {
+            c.showHitbox = !c.showHitbox;
+        });
+        y += 24;
+        toggle(cx, y, cw, () -> "Player Hearts (below names): " + onOff(c.playerHearts), () -> c.playerHearts = !c.playerHearts);
+        y += 24;
+        toggle(cx, y, cw, () -> "Zoom Enabled: " + onOff(c.zoomEnabled), () -> c.zoomEnabled = !c.zoomEnabled);
+        y += 24;
+        toggle(cx, y, cw, () -> "Crosshair Style: " + c.crosshairStyle, () -> {
+            String[] styles = {"default", "circle", "plus", "dot"};
+            int i = java.util.Arrays.asList(styles).indexOf(c.crosshairStyle);
+            c.crosshairStyle = styles[(i + 1) % styles.length];
+        });
+    }
+
     private void clientTab() {
         OrphixConfig c = OrphixConfig.get();
         int y = cy + 4;
@@ -211,6 +230,7 @@ public class OrphixSettingsScreen extends Screen {
             case ZOOM -> "Key: " + OrphixClient.zoomKeyName() + "  (change it in Controls)";
             case HUD -> "What the ORPHIX HUD shows in game";
             case PLAYER -> "Your name, badge and cape in game";
+            case PVP -> "Hitbox, hearts, zoom and crosshair for PVP";
             case CLIENT -> "Menus and interface";
             case EMOTES -> "Trigger chat emotes in game with Shift + 1-0";
             case VOICE -> "Talk with other ORPHIX players — key: M to mute";

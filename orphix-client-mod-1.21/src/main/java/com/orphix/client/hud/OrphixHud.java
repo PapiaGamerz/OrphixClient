@@ -101,7 +101,10 @@ public class OrphixHud implements HudElement {
         int sw = g.guiWidth(), sh = g.guiHeight();
 
         EquipmentSlot[] slots = { EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET };
+        boolean hasArmor = false;
+        for (EquipmentSlot s : slots) if (!mc.player.getItemBySlot(s).isEmpty()) { hasArmor = true; break; }
         ItemStack offhand = mc.player.getOffhandItem();
+        if (!hasArmor && offhand.isEmpty()) return;
 
         int panelW = 22, panelH = slots.length * 20 + (offhand.isEmpty() ? 4 : 24);
         int px = sw - panelW - 6, py = sh / 2 - panelH / 2;
@@ -139,19 +142,17 @@ public class OrphixHud implements HudElement {
         float health = mc.player.getHealth();
         float maxHealth = mc.player.getMaxHealth();
         float absorption = mc.player.getAbsorptionAmount();
-        int armor = mc.player.getArmorValue();
 
         int bx = sw / 2 + 95, by = g.guiHeight() - 50;
-        int bw = 60, bh = 24;
+        int bw = 60, bh = 16;
         g.fill(bx, by, bx + bw, by + bh, 0x80080818);
         g.fill(bx, by, bx + 1, by + bh, 0xFF8B5CF6);
 
         String hp = String.format("%.0f/%.0f", health, maxHealth);
-        g.drawString(font, hp, bx + 4, by + 3, health > maxHealth * 0.3f ? 0xFFEF4444 : 0xFF22C55E, true);
+        g.drawString(font, hp, bx + 4, by + 4, health > maxHealth * 0.3f ? 0xFF22C55E : 0xFFEF4444, true);
         if (absorption > 0) {
-            g.drawString(font, String.format("+%.0f", absorption), bx + 4 + font.width(hp) + 4, by + 3, 0xFFFBBF24, true);
+            g.drawString(font, String.format("+%.0f", absorption), bx + 4 + font.width(hp) + 4, by + 4, 0xFFFBBF24, true);
         }
-        g.drawString(font, armor + " AP", bx + 4, by + 14, 0xFF8B8B9A, true);
     }
 
     private void renderPotionHud(GuiGraphics g, Minecraft mc) {

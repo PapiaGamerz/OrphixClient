@@ -417,6 +417,10 @@ public class MainWindow {
             closeAll.setGraphic(Components.icon(Icons.CLOSE, 15, "ico-danger"));
             closeAll.setOnAction(e -> {
                 overlay.closeModal();
+                if (gameProcess != null && gameProcess.isAlive()) {
+                    try { gameProcess.descendants().forEach(ProcessHandle::destroyForcibly); } catch (Exception ignored) {}
+                    gameProcess.destroyForcibly();
+                }
                 TrayManager.quitAll();
             });
 

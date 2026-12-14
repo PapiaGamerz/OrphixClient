@@ -35,10 +35,10 @@ public final class Emotes {
         if (now - lastEmoteTime < 1500) return;
         lastEmoteTime = now;
 
-        lastEmote = EMOTE_ICONS[index] + " " + EMOTE_NAMES[index];
+        lastEmote = EMOTE_NAMES[index];
         showUntil = now + 2000;
 
-        mc.player.connection.sendChat("* " + EMOTE_NAMES[index] + " " + EMOTE_ICONS[index]);
+        mc.player.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
     }
 
     public static String[] names() { return EMOTE_NAMES.clone(); }

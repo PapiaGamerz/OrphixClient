@@ -73,8 +73,19 @@ public final class Api {
         HttpError(int status, String msg) { super(msg); this.status = status; }
     }
 
+    private void cors(HttpExchange ex) {
+        ex.getResponseHeaders().set("Access-Control-Allow-Origin", "*");
+        ex.getResponseHeaders().set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+        ex.getResponseHeaders().set("Access-Control-Allow-Headers", "Content-Type, Authorization");
+        ex.getResponseHeaders().set("Access-Control-Max-Age", "86400");
+    }
+
     private void handle(HttpExchange ex) {
         try {
+            cors(ex);
+            if ("OPTIONS".equalsIgnoreCase(ex.getRequestMethod())) {
+                ex.sendResponseHeaders(204, -1); ex.close(); return;
+            }
             URI u = ex.getRequestURI();
             String ip = ex.getRemoteAddress().getAddress().getHostAddress();
             String fwd = ex.getRequestHeaders().getFirst("X-Forwarded-For");
