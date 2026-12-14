@@ -10,7 +10,8 @@
     "LoadingOverlayMixin",
     "GuiMixin",
     "MouseHandlerMixin",
-    "ClientPacketListenerMixin"
+    "ClientPacketListenerMixin",
+    "ClientCommonMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }

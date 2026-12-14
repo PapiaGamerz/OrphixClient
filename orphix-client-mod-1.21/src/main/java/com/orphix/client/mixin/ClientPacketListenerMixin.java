@@ -2,6 +2,7 @@ package com.orphix.client.mixin;
 
 import com.orphix.client.OrphixConfig;
 import com.orphix.client.voice.VoiceManager;
+import net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.game.ClientboundLoginPacket;
 import net.minecraft.network.DisconnectionDetails;
@@ -18,11 +19,5 @@ public abstract class ClientPacketListenerMixin {
         if (!OrphixConfig.get().voiceEnabled) return;
         VoiceManager vm = VoiceManager.instance();
         if (vm != null) vm.joinRoom((short) 0);
-    }
-
-    @Inject(method = "onDisconnect", at = @At("HEAD"))
-    private void orphix$autoLeaveVoice(DisconnectionDetails details, CallbackInfo ci) {
-        VoiceManager vm = VoiceManager.instance();
-        if (vm != null && vm.isConnected()) vm.leaveRoom();
     }
 }
