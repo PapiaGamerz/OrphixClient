@@ -23,6 +23,7 @@ public class OrphixButton extends AbstractButton {
 
     public OrphixButton primary(boolean p) { this.primary = p; return this; }
     public OrphixButton hint(String h) { this.hint = h; return this; }
+    public OrphixButton active(boolean a) { this.active = a; return this; }
 
     @Override public void onPress(InputWithModifiers input) { action.run(); }
 

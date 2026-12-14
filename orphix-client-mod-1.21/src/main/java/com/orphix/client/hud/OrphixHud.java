@@ -17,7 +17,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedDeque;
 
-/** ORPHIX HUD: info panel, armor, health, CPS, ping, potions, keystrokes, emotes, crosshair. */
+/** ORPHIX HUD: info panel, armor, health, CPS, ping, potions, keystrokes and emotes. */
 public class OrphixHud implements HudElement {
 
     private static final ConcurrentLinkedDeque<Long> leftClicks = new ConcurrentLinkedDeque<>();
@@ -45,8 +45,6 @@ public class OrphixHud implements HudElement {
         if (c.hudPotions && mc.screen == null) renderPotionHud(g, mc);
         if (c.hudKeystrokes && mc.screen == null) renderKeystrokes(g, mc);
         renderEmotePopup(g, mc);
-        if (!"default".equals(c.crosshairStyle) && mc.screen == null && !mc.options.hideGui)
-            renderCrosshair(g, mc, c.crosshairStyle);
         if (c.voiceEnabled && mc.screen == null)
             VoiceHud.render(g, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
     }
@@ -241,31 +239,4 @@ public class OrphixHud implements HudElement {
         g.drawString(font, emote, cx - tw / 2, y, textColor, true);
     }
 
-    private void renderCrosshair(GuiGraphics g, Minecraft mc, String style) {
-        int cx = g.guiWidth() / 2, cy = g.guiHeight() / 2;
-        int color = 0xDDFFFFFF;
-        int glow = 0x408B5CF6;
-
-        switch (style) {
-            case "circle" -> {
-                for (int angle = 0; angle < 360; angle += 6) {
-                    double rad = Math.toRadians(angle);
-                    int x = cx + (int) Math.round(5 * Math.cos(rad));
-                    int y = cy + (int) Math.round(5 * Math.sin(rad));
-                    g.fill(x, y, x + 1, y + 1, color);
-                }
-                g.fill(cx, cy, cx + 1, cy + 1, 0xFF8B5CF6);
-            }
-            case "plus" -> {
-                g.fill(cx - 5, cy, cx + 6, cy + 1, color);
-                g.fill(cx, cy - 5, cx + 1, cy + 6, color);
-                g.fill(cx - 6, cy - 1, cx + 7, cy + 2, glow);
-                g.fill(cx - 1, cy - 6, cx + 2, cy + 7, glow);
-            }
-            case "dot" -> {
-                g.fill(cx - 1, cy - 1, cx + 2, cy + 2, color);
-                g.fill(cx - 2, cy - 2, cx + 3, cy + 3, glow);
-            }
-        }
-    }
 }

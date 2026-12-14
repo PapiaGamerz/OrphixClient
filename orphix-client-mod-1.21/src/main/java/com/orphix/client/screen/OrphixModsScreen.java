@@ -49,12 +49,9 @@ public class OrphixModsScreen extends Screen {
             () -> c.hudCoords, () -> { c.hudCoords = !c.hudCoords; c.save(); }));
         cards.add(new ModCard("Keystrokes", "Show pressed keys", "HUD",
             () -> c.hudKeystrokes, () -> { c.hudKeystrokes = !c.hudKeystrokes; c.save(); }));
-        cards.add(new ModCard("Custom Crosshair", "Use your own crosshair", "VISUAL",
-            () -> !"default".equals(c.crosshairStyle), () -> {
-                String[] styles = {"default", "circle", "plus", "dot"};
-                int i = java.util.Arrays.asList(styles).indexOf(c.crosshairStyle);
-                c.crosshairStyle = styles[(i + 1) % styles.length]; c.save();
-            }));
+        cards.add(new ModCard("Custom Crosshair", "Open the crosshair editor", "VISUAL",
+            () -> com.orphix.client.crosshair.CrosshairStore.get().enabled,
+            () -> minecraft.setScreen(new CrosshairScreen(this))));
         cards.add(new ModCard("Direction", "Show compass direction", "HUD",
             () -> c.hudDirection, () -> { c.hudDirection = !c.hudDirection; c.save(); }));
         cards.add(new ModCard("Zoom", "Press key to zoom in", "PVP",

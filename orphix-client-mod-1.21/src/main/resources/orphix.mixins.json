@@ -11,7 +11,8 @@
     "GuiMixin",
     "MouseHandlerMixin",
     "ClientPacketListenerMixin",
-    "ClientCommonMixin"
+    "ClientCommonMixin",
+    "CrosshairMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }

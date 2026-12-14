@@ -2,6 +2,8 @@ package com.orphix.client.screen;
 
 import com.orphix.client.OrphixClient;
 import com.orphix.client.OrphixConfig;
+import com.orphix.client.crosshair.CrosshairSettings;
+import com.orphix.client.crosshair.CrosshairStore;
 import com.orphix.client.module.Emotes;
 import com.orphix.client.module.FpsPresets;
 import net.minecraft.client.gui.GuiGraphics;
@@ -130,11 +132,8 @@ public class OrphixSettingsScreen extends Screen {
         toggle(cx + half + 6, y, half, () -> "Direction: " + onOff(c.hudDirection), () -> c.hudDirection = !c.hudDirection);
         y += 24;
         toggle(cx, y, half, () -> "Keystrokes: " + onOff(c.hudKeystrokes), () -> c.hudKeystrokes = !c.hudKeystrokes);
-        toggle(cx + half + 6, y, half, () -> "Crosshair: " + c.crosshairStyle, () -> {
-            String[] styles = {"default", "circle", "plus", "dot"};
-            int i = java.util.Arrays.asList(styles).indexOf(c.crosshairStyle);
-            c.crosshairStyle = styles[(i + 1) % styles.length];
-        });
+        addRenderableWidget(new OrphixButton(cx + half + 6, y, half, 20, "Crosshair Editor...",
+            () -> minecraft.setScreen(new CrosshairScreen(this))));
         y += 24;
         addRenderableWidget(new Slider(cx, y, cw, 0.5, 2, c.hudScale, v -> String.format("HUD scale: %d%%", Math.round(v * 100)), v -> c.hudScale = v));
     }
@@ -162,11 +161,9 @@ public class OrphixSettingsScreen extends Screen {
         y += 24;
         toggle(cx, y, cw, () -> "Zoom Enabled: " + onOff(c.zoomEnabled), () -> c.zoomEnabled = !c.zoomEnabled);
         y += 24;
-        toggle(cx, y, cw, () -> "Crosshair Style: " + c.crosshairStyle, () -> {
-            String[] styles = {"default", "circle", "plus", "dot"};
-            int i = java.util.Arrays.asList(styles).indexOf(c.crosshairStyle);
-            c.crosshairStyle = styles[(i + 1) % styles.length];
-        });
+        addRenderableWidget(new OrphixButton(cx, y, cw, 20,
+            "Crosshair: " + CrosshairSettings.label(CrosshairStore.get().current.style) + "  —  open editor",
+            () -> minecraft.setScreen(new CrosshairScreen(this))).primary(true));
     }
 
     private void clientTab() {

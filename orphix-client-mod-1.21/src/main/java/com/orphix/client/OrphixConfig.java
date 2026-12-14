@@ -60,8 +60,8 @@ public final class OrphixConfig {
     // direction
     public boolean hudDirection = false;
 
-    // crosshair
-    public String crosshairStyle = "default"; // default | circle | plus | dot
+    // crosshair — the crosshair itself lives in orphix-crosshair*.json, see CrosshairStore
+    public boolean crosshairPerProfile = false;
 
     // PVP
     public boolean showHitbox = false;
@@ -106,7 +106,6 @@ public final class OrphixConfig {
         hudScale = Math.max(0.5, Math.min(2, hudScale));
         if (hudCorner == null) hudCorner = "TOP_LEFT";
         if (preset == null) preset = "";
-        if (crosshairStyle == null) crosshairStyle = "default";
         return this;
     }
 
