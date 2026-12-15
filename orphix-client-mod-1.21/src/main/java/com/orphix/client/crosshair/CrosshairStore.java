@@ -20,7 +20,6 @@ public final class CrosshairStore {
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static CrosshairStore instance;
-    private static String loadedFrom;
 
     public boolean enabled = true;
     public boolean hideInMenus = true;
@@ -32,17 +31,14 @@ public final class CrosshairStore {
 
     // ── loading ───────────────────────────────────────────────────────────
 
+    /** Called once per frame by the crosshair mixin, so it stays allocation-free after the first load. */
     public static CrosshairStore get() {
-        String want = path().toString();
-        if (instance == null || !want.equals(loadedFrom)) {
-            instance = load();
-            loadedFrom = want;
-        }
+        if (instance == null) instance = load();
         return instance;
     }
 
     /** Called when the per-profile toggle flips, so the next get() reads the other file. */
-    public static void invalidate() { instance = null; loadedFrom = null; }
+    public static void invalidate() { instance = null; }
 
     private static Path path() {
         Path dir = FabricLoader.getInstance().getConfigDir();

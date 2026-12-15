@@ -26,7 +26,10 @@ public class SkinViewer extends StackPane {
     private final Group model = new Group();
     private final Rotate rotY = new Rotate(25, Rotate.Y_AXIS);
     private final Rotate rotX = new Rotate(-8, Rotate.X_AXIS);
+    private final Rotate wavePose = new Rotate(0, Rotate.Z_AXIS);
     private final AnimationTimer spin;
+    private long waveStarted;
+    private Group wavingArm;
     private boolean dragging;
     private double lastX, lastY;
     private final PerspectiveCamera cam;
@@ -65,7 +68,19 @@ public class SkinViewer extends StackPane {
         });
 
         spin = new AnimationTimer() {
-            @Override public void handle(long now) { }
+            @Override public void handle(long now) {
+                if (wavingArm == null || waveStarted == 0) { stop(); return; }
+                double t = (now - waveStarted) / 1_000_000_000.0;
+                if (t >= 1.35) {
+                    wavePose.setAngle(0);
+                    waveStarted = 0;
+                    stop();
+                    return;
+                }
+                double in = Math.min(1, t / 0.18);
+                double out = t < 1.08 ? 1 : Math.max(0, (1.35 - t) / 0.27);
+                wavePose.setAngle(in * out * (112 + Math.sin(t * 18) * 24));
+            }
         };
     }
 
@@ -81,6 +96,8 @@ public class SkinViewer extends StackPane {
 
     public void setSkin(SkinTools.Skin skin) {
         model.getChildren().clear();
+        wavingArm = null;
+        wavePose.setAngle(0);
         if (skin == null) return;
 
         Image composited = composite(skin.image);
@@ -90,13 +107,27 @@ public class SkinViewer extends StackPane {
         int aw = skin.slim ? 3 : 4;
         double ax = 4 + aw / 2.0;
 
+        wavingArm = new Group(box(-ax, 6, 0, aw, 12, 4, 0, 40, 16, mat));
+        wavingArm.setTranslateY(-10);
+        // Minecraft arms rotate from the shoulder joint. The skin cube is positioned
+        // below that joint, so pivoting at the group's origin made the hand drift sideways.
+        wavePose.setPivotX(-ax);
+        wavePose.setPivotY(10);
+        wavingArm.getTransforms().add(wavePose);
         model.getChildren().addAll(
             box(0, -14, 0, 8, 8, 8, 0, 0, 0, mat),
             box(0, -4, 0, 8, 12, 4, 0, 16, 16, mat),
-            box(-ax, -4, 0, aw, 12, 4, 0, 40, 16, mat),
+            wavingArm,
             box(ax, -4, 0, aw, 12, 4, 0, 32, 48, mat),
             box(-2, 8, 0, 4, 12, 4, 0, 0, 16, mat),
             box(2, 8, 0, 4, 12, 4, 0, 16, 48, mat));
+    }
+
+    /** Play a short wave on the currently previewed 3D skin. */
+    public void playWave() {
+        if (wavingArm == null) return;
+        waveStarted = System.nanoTime();
+        spin.start();
     }
 
     private static Image composite(Image src) {

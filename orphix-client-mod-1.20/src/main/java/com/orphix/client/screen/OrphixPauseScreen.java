@@ -1,6 +1,5 @@
 package com.orphix.client.screen;
 
-import com.mojang.realmsclient.RealmsMainScreen;
 import com.orphix.client.OrphixClient;
 import com.orphix.client.OrphixConfig;
 import net.fabricmc.loader.api.FabricLoader;
@@ -9,7 +8,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.advancements.AdvancementsScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.gui.screens.OptionsScreen;
-import net.minecraft.client.gui.screens.StatsScreen;
+import net.minecraft.client.gui.screens.achievement.StatsScreen;
 import net.minecraft.network.chat.Component;
 
 import static com.orphix.client.screen.OrphixUi.*;
@@ -65,17 +64,11 @@ public class OrphixPauseScreen extends Screen {
         addRenderableWidget(new OrphixButton(left, y, bw, bh, "❌  DISCONNECT",
             () -> {
                 boolean singleplayer = minecraft.isLocalServer();
-                boolean realms = !singleplayer && minecraft.getCurrentServer() != null
-                    && minecraft.getCurrentServer().isRealm();
-                minecraft.level.disconnect();
                 if (singleplayer) {
-                    minecraft.disconnect(new net.minecraft.client.gui.screens.GenericDirtMessageScreen(
+                    minecraft.clearLevel(new net.minecraft.client.gui.screens.GenericDirtMessageScreen(
                         Component.translatable("menu.savingLevel")));
-                } else if (realms) {
-                    minecraft.disconnect();
-                    minecraft.setScreen(new RealmsMainScreen(new OrphixMenuScreen()));
                 } else {
-                    minecraft.disconnect();
+                    minecraft.clearLevel();
                     minecraft.setScreen(new JoinMultiplayerScreen(new OrphixMenuScreen()));
                 }
             }));
@@ -160,11 +153,9 @@ public class OrphixPauseScreen extends Screen {
 
         OrphixConfig c = OrphixConfig.get();
         String[][] mods = {
-            {"Armor Status", "Show armor durability", c.armorHud ? "ON" : "OFF"},
             {"FPS Counter", "Display FPS", c.hudFps ? "ON" : "OFF"},
             {"Coordinates", "Show position", c.hudCoords ? "ON" : "OFF"},
             {"Voice Chat", "Talk with players", c.voiceEnabled ? "ON" : "OFF"},
-            {"Emotes", "Express yourself", c.emotesEnabled ? "ON" : "OFF"},
         };
 
         int cardW = (modW - 36) / 2;

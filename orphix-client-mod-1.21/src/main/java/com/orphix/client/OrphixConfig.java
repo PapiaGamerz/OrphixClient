@@ -8,6 +8,7 @@ import java.io.Reader;
 import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import org.lwjgl.glfw.GLFW;
 
 /** ORPHIX Client settings, saved to config/orphix-client.json. */
 public final class OrphixConfig {
@@ -70,6 +71,9 @@ public final class OrphixConfig {
 
     // emotes
     public boolean emotesEnabled = true;
+    /** Number-row keys used with Shift; Wave is always slot zero. */
+    public int[] emoteKeys = { GLFW.GLFW_KEY_1, GLFW.GLFW_KEY_2, GLFW.GLFW_KEY_3, GLFW.GLFW_KEY_4,
+        GLFW.GLFW_KEY_5, GLFW.GLFW_KEY_6, GLFW.GLFW_KEY_7, GLFW.GLFW_KEY_8, GLFW.GLFW_KEY_9, GLFW.GLFW_KEY_0 };
 
     // voice chat
     public boolean voiceEnabled = true;
@@ -106,6 +110,12 @@ public final class OrphixConfig {
         hudScale = Math.max(0.5, Math.min(2, hudScale));
         if (hudCorner == null) hudCorner = "TOP_LEFT";
         if (preset == null) preset = "";
+        if (emoteKeys == null || emoteKeys.length != 10) emoteKeys = new OrphixConfig().emoteKeys;
+        java.util.HashSet<Integer> seen = new java.util.HashSet<>();
+        for (int i = 0; i < emoteKeys.length; i++) {
+            if (emoteKeys[i] < GLFW.GLFW_KEY_0 || emoteKeys[i] > GLFW.GLFW_KEY_9 || !seen.add(emoteKeys[i]))
+                emoteKeys[i] = new OrphixConfig().emoteKeys[i];
+        }
         return this;
     }
 

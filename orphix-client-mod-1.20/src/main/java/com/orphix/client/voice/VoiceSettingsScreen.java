@@ -87,7 +87,7 @@ public class VoiceSettingsScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics g, int mx, int my, float pt) {
+    public void renderBackground(GuiGraphics g) {
         g.fill(0, 0, width, height, BG);
         int pw = 240;
         int ph = 220;
@@ -98,7 +98,7 @@ public class VoiceSettingsScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mx, int my, float pt) {
-        renderBackground(g, mx, my, pt);
+        renderBackground(g);
         g.drawCenteredString(font, Component.literal("ORPHIX Voice Chat"), width / 2, 36, ORANGE);
         super.render(g, mx, my, pt);
     }

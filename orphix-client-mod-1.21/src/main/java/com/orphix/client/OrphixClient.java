@@ -25,6 +25,7 @@ public class OrphixClient implements ClientModInitializer {
     private static final KeyMapping.Category CATEGORY =
         KeyMapping.Category.register(Identifier.fromNamespaceAndPath("orphix", "orphix"));
     private static KeyMapping zoomKey, settingsKey, voiceMuteKey;
+    private static KeyMapping emoteMenuKey;
     private static boolean zoomWasDown;
 
     @Override
@@ -36,7 +37,9 @@ public class OrphixClient implements ClientModInitializer {
         zoomKey = KeyBindingHelper.registerKeyBinding(
             new KeyMapping("key.orphix.zoom", InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_C, CATEGORY));
         settingsKey = KeyBindingHelper.registerKeyBinding(
-            new KeyMapping("key.orphix.settings", InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_SHIFT, CATEGORY));
+            new KeyMapping("key.orphix.settings", InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_O, CATEGORY));
+        emoteMenuKey = KeyBindingHelper.registerKeyBinding(
+            new KeyMapping("key.orphix.emotes", InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_B, CATEGORY));
         voiceMuteKey = KeyBindingHelper.registerKeyBinding(
             new KeyMapping("key.orphix.voice_mute", InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_M, CATEGORY));
 
@@ -46,31 +49,11 @@ public class OrphixClient implements ClientModInitializer {
             zoomWasDown = down;
             while (settingsKey.consumeClick())
                 if (mc.screen == null) mc.setScreen(new OrphixSettingsScreen(null));
+            while (emoteMenuKey.consumeClick())
+                if (mc.screen == null) mc.setScreen(new com.orphix.client.screen.EmoteWheelScreen(null));
             while (voiceMuteKey.consumeClick()) {
                 VoiceManager vm = VoiceManager.instance();
                 if (vm != null && vm.isConnected()) vm.toggleMute();
-            }
-
-            // Shift + 1-0 emotes
-            if (mc.screen == null && mc.player != null) {
-                long wnd = mc.getWindow().handle();
-                boolean shift = org.lwjgl.glfw.GLFW.glfwGetKey(wnd, org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_SHIFT) == 1
-                             || org.lwjgl.glfw.GLFW.glfwGetKey(wnd, org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_SHIFT) == 1;
-                if (shift) {
-                    int[] keys = {
-                        org.lwjgl.glfw.GLFW.GLFW_KEY_1, org.lwjgl.glfw.GLFW.GLFW_KEY_2,
-                        org.lwjgl.glfw.GLFW.GLFW_KEY_3, org.lwjgl.glfw.GLFW.GLFW_KEY_4,
-                        org.lwjgl.glfw.GLFW.GLFW_KEY_5, org.lwjgl.glfw.GLFW.GLFW_KEY_6,
-                        org.lwjgl.glfw.GLFW.GLFW_KEY_7, org.lwjgl.glfw.GLFW.GLFW_KEY_8,
-                        org.lwjgl.glfw.GLFW.GLFW_KEY_9, org.lwjgl.glfw.GLFW.GLFW_KEY_0
-                    };
-                    for (int i = 0; i < keys.length; i++) {
-                        if (org.lwjgl.glfw.GLFW.glfwGetKey(wnd, keys[i]) == 1) {
-                            Emotes.trigger(i);
-                            break;
-                        }
-                    }
-                }
             }
         });
 

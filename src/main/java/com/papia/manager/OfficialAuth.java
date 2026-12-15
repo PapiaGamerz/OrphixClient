@@ -344,7 +344,7 @@ public final class OfficialAuth {
      */
     public static void uploadSkin(String mcToken, java.nio.file.Path png, boolean slim) throws Exception {
         String boundary = "----orphix" + Long.toHexString(System.nanoTime());
-        byte[] file = java.nio.file.Files.readAllBytes(png);
+        byte[] file = com.papia.ui.SkinTools.encodeNormalized(png.toFile(), slim);
         java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
         String head = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"variant\"\r\n\r\n"
             + (slim ? "slim" : "classic") + "\r\n--" + boundary

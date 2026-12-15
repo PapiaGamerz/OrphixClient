@@ -166,6 +166,13 @@ public final class Theme {
 .toast-ok { -fx-border-color: rgba(34,197,94,0.5); }
 .option-row { -fx-background-color: rgba(139,92,246,0.04); -fx-background-radius: 14; -fx-border-color: rgba(139,92,246,0.1); -fx-border-radius: 14; -fx-padding: 14 16; -fx-cursor: hand; }
 .option-row:hover { -fx-border-color: rgba(139,92,246,0.4); -fx-background-color: rgba(139,92,246,0.08); }
+.wardrobe-tabs { -fx-background-color: transparent; -fx-tab-min-height: 34px; -fx-tab-max-height: 34px; }
+.wardrobe-tabs > .tab-header-area > .tab-header-background { -fx-background-color: transparent; }
+.wardrobe-tabs .tab { -fx-background-color: #15132d; -fx-background-radius: 10 10 0 0; -fx-border-color: rgba(151,104,255,.22); -fx-border-radius: 10 10 0 0; -fx-padding: 4 10; }
+.wardrobe-tabs .tab:selected { -fx-background-color: linear-gradient(to bottom, #7328ef, #351276); -fx-border-color: #a56cff; }
+.wardrobe-tabs .tab .tab-label { -fx-text-fill: #c9bee3; -fx-font-weight: bold; }
+.wardrobe-tabs .tab:selected .tab-label { -fx-text-fill: white; }
+.wardrobe-tabs > .tab-content-area { -fx-background-color: transparent; -fx-border-color: transparent; }
 .code-box { -fx-background-color: #0e0e20; -fx-background-radius: 14; -fx-border-color: rgba(139,92,246,0.35); -fx-border-radius: 14; -fx-padding: 14 24; }
 .code-text { -fx-font-size: 30px; -fx-font-weight: bold; -fx-text-fill: -accent; -fx-font-family: "Consolas", monospace; }
 

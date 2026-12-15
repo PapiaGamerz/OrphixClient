@@ -13,6 +13,8 @@
     "ClientPacketListenerMixin",
     "ClientCommonMixin",
     "CrosshairMixin"
+    ,"EmoteKeyMixin"
+    ,"PlayerModelEmoteMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }

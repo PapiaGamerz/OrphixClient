@@ -49,6 +49,7 @@ public class MainWindow {
     public static final String LOGO_PATH = "/images/orphix_32.png";
 
     public static Image logoImage;
+    private static Image brandLogoImage;
 
     public final ProfileManager pm;
     public final LaunchManager lm;
@@ -74,7 +75,7 @@ public class MainWindow {
         Map.entry("explore", "Explore"),   Map.entry("chat", "Chat"),
         Map.entry("looks", "Looks"),       Map.entry("servers", "Servers"),
         Map.entry("mods", "Mods"),         Map.entry("wardrobe", "Wardrobe"),
-        Map.entry("emotes", "Emotes"),     Map.entry("voice", "Voice"),
+        Map.entry("voice", "Voice"),
         Map.entry("store", "Store"),
         Map.entry("settings", "Settings"), Map.entry("account", "Accounts"),
         Map.entry("partners", "Partners"), Map.entry("console", "Console"),
@@ -114,6 +115,16 @@ public class MainWindow {
         return logoImage;
     }
 
+    private static Image loadBrandLogoImage() {
+        if (brandLogoImage != null) return brandLogoImage;
+        try (InputStream in = MainWindow.class.getResourceAsStream("/images/orphix_logo.png")) {
+            if (in != null) brandLogoImage = new Image(in);
+        } catch (Exception ex) {
+            System.err.println("[MainWindow] Failed to load ORPHIX brand logo: " + ex.getMessage());
+        }
+        return brandLogoImage != null ? brandLogoImage : loadLogoImage();
+    }
+
     // ── show ──────────────────────────────────────────────────────────────────
 
     public void show(Stage stage) {
@@ -126,11 +137,11 @@ public class MainWindow {
         StackPane host = new StackPane();
         host.getStyleClass().add("app-root");
 
-        // top header + horizontal nav + full-width pages
+        // Sidebar navigation, compact top bar and the selected launcher page.
         VBox app = new VBox();
         appRoot = app;
         HBox header = buildHeader();
-        HBox navBar = buildNavBar();
+        VBox navBar = buildSidebar();
 
         pageHost = new StackPane();
         pageHost.setMinSize(0, 0);
@@ -139,7 +150,13 @@ public class MainWindow {
         loadingLabel = Components.label("Loading...", "muted");
         pageHost.getChildren().add(loadingLabel);
 
-        app.getChildren().addAll(header, navBar, pageHost);
+        VBox content = new VBox(header, pageHost);
+        HBox.setHgrow(content, Priority.ALWAYS);
+        VBox.setVgrow(content, Priority.ALWAYS);
+        HBox workspace = new HBox(navBar, content);
+        workspace.setMinSize(0, 0);
+        VBox.setVgrow(workspace, Priority.ALWAYS);
+        app.getChildren().add(workspace);
         host.getChildren().add(app);
 
         if (accounts.active() == null) {
@@ -160,7 +177,6 @@ public class MainWindow {
         pages.put("servers",  new ServersPage(this));
         pages.put("mods",     new ModsPage(this, false));
         pages.put("wardrobe", new WardrobePage(this));
-        pages.put("emotes",   new EmotesPage(this));
         pages.put("voice",    new VoicePage(this));
         pages.put("store",    new StorePage(this));
         pages.put("settings", new SettingsPage(this));
@@ -499,6 +515,65 @@ public class MainWindow {
 
     // ── nav bar (horizontal, top) ─────────────────────────────────────────────
 
+    private VBox buildSidebar() {
+        VBox sidebar = new VBox(10);
+        sidebar.setPadding(new Insets(16, 11, 12, 11));
+        sidebar.setMinWidth(168);
+        sidebar.setPrefWidth(188);
+        sidebar.setMaxWidth(200);
+        sidebar.setStyle("-fx-background-color: linear-gradient(to bottom, #0b0b20, #080817);"
+            + "-fx-border-color: rgba(139,92,246,0.16); -fx-border-width: 0 1 0 0;");
+
+        ImageView mark = new ImageView(loadBrandLogoImage());
+        mark.setFitWidth(154);
+        mark.setFitHeight(58);
+        mark.setPreserveRatio(true);
+        Label brandSub = new Label("MINECRAFT LAUNCHER");
+        brandSub.setStyle("-fx-text-fill: #b6a8d4; -fx-font-size: 9px; -fx-font-weight: bold;");
+        VBox brandRow = new VBox(5, mark, brandSub);
+        brandRow.setAlignment(Pos.CENTER);
+        brandRow.setPadding(new Insets(4, 2, 15, 2));
+        brandRow.setOnMouseClicked(e -> switchPage("home"));
+
+        VBox links = new VBox(4,
+            navItem("home", "Home", Icons.PLAY),
+            navItem("profiles", "Profiles", Icons.LAYERS),
+            navItem("explore", "Explore", Icons.SEARCH),
+            navItem("servers", "Servers", Icons.SERVER),
+            navItem("localserver", "Local Server", Icons.DNS),
+            navItem("mods", "Mods", Icons.EXTENSION),
+            navItem("shaders", "Shaders", Icons.SHADER),
+            navItem("wardrobe", "Wardrobe", Icons.WARDROBE),
+            navItem("looks", "Looks", Icons.PERSON),
+            navItem("chat", "Friends & Chat", Icons.CHAT),
+            navItem("voice", "Voice", Icons.MIC),
+            navItem("store", "Store", Icons.CART),
+            navItem("settings", "Settings", Icons.GEAR));
+        ScrollPane scroll = new ScrollPane(links);
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scroll.setMinHeight(0);
+        scroll.setStyle("-fx-background: transparent; -fx-background-color: transparent;"
+            + "-fx-padding: 0; -fx-border-color: transparent;");
+        VBox.setVgrow(scroll, Priority.ALWAYS);
+
+        HBox communityHead = new HBox(8, Components.icon(Icons.CHAT, 18, "ico-accent"),
+            Components.label("Join our Discord", "row-title"));
+        communityHead.setAlignment(Pos.CENTER_LEFT);
+        VBox community = new VBox(5, communityHead,
+            Components.label("News, updates and support", "row-desc"));
+        community.setPadding(new Insets(12));
+        community.setStyle("-fx-background-color: rgba(91,45,171,0.20);"
+            + "-fx-background-radius: 12; -fx-border-color: rgba(139,92,246,0.34);"
+            + "-fx-border-radius: 12; -fx-cursor: hand;");
+        community.setOnMouseClicked(e -> {
+            if (!LauncherConfig.DISCORD_URL.isBlank()) LauncherConfig.openUrl(LauncherConfig.DISCORD_URL);
+        });
+        sidebar.getChildren().addAll(brandRow, scroll, community);
+        return sidebar;
+    }
+
     private HBox buildNavBar() {
         HBox nav = new HBox(2);
         nav.setAlignment(Pos.CENTER_LEFT);
@@ -518,7 +593,6 @@ public class MainWindow {
             navItem("servers",  "SERVERS",  Icons.SERVER),
             navItem("mods",     "MODS",     Icons.EXTENSION),
             navItem("wardrobe", "WARDROBE", Icons.WARDROBE),
-            navItem("emotes",   "EMOTES",   Icons.EMOJI),
             navItem("voice",    "VOICE",    Icons.MIC),
             navItem("shaders", "SHADERS",  Icons.SHADER),
             navItem("localserver", "SERVERS", Icons.DNS));
@@ -619,8 +693,11 @@ public class MainWindow {
             label = new Label(text);
             label.setMouseTransparent(true);
             node.getChildren().addAll(ic, label);
-            node.setAlignment(Pos.CENTER);
-            node.setPadding(new Insets(6, 13, 6, 10));
+            node.setAlignment(Pos.CENTER_LEFT);
+            node.setMaxWidth(Double.MAX_VALUE);
+            node.setMinHeight(38);
+            node.setPrefHeight(38);
+            node.setPadding(new Insets(8, 10, 8, 10));
             node.setCursor(Cursor.HAND);
 
             glowEffect.setColor(Color.web("#8b5cf6", 0.0));
@@ -664,8 +741,9 @@ public class MainWindow {
 
         private void paint() {
             if (active) {
-                node.setStyle("-fx-background-color: linear-gradient(to right, #7c3aed, #6d28d9);"
-                    + "-fx-background-radius: 10;");
+                node.setStyle("-fx-background-color: linear-gradient(to right, #702be4, #4213a3);"
+                    + "-fx-background-radius: 10; -fx-border-color: rgba(195,160,255,0.45);"
+                    + "-fx-border-radius: 10;");
                 icon.setStyle("-fx-fill: white;");
                 label.setStyle("-fx-text-fill: white; -fx-font-size: 11px; -fx-font-weight: bold;");
             } else if (hover) {
@@ -714,7 +792,7 @@ public class MainWindow {
 
         // search
         TextField search = new TextField();
-        search.setPromptText("Search mods, servers...");
+        search.setPromptText("Search games, mods, or servers...");
         search.setPrefWidth(320);
         search.setMaxWidth(400);
         search.setMinWidth(140);
@@ -761,7 +839,12 @@ public class MainWindow {
 
         Region spacer = Components.hSpacer();
         spacer.getStyleClass().add("drag-ok");
-        header.getChildren().addAll(logo, searchBox, headerTitle, spacer, mcChip, win);
+        Button discord = Components.btn("Discord", "btn-small");
+        discord.setGraphic(Components.icon(Icons.CHAT, 15, "ico-accent"));
+        discord.setOnAction(e -> {
+            if (!LauncherConfig.DISCORD_URL.isBlank()) LauncherConfig.openUrl(LauncherConfig.DISCORD_URL);
+        });
+        header.getChildren().addAll(searchBox, headerTitle, spacer, discord, mcChip, win);
         WindowChrome.makeDraggable(header, stage);
         return header;
     }

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090714">
+  <meta name="description" content="ORPHIX Client — a Minecraft Java launcher to dream, build and play.">
+  <title>ORPHIX Client — Dream · Build · Play</title>
+  <link rel="icon" href="assets/orphix-logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#home" aria-label="ORPHIX Client home"><img src="assets/orphix-logo.png" alt=""><span>ORPHIX<small>CLIENT</small></span></a>
+    <button class="menu-toggle" aria-label="Open navigation" aria-expanded="false">☰</button>
+    <nav class="nav-links" aria-label="Main navigation">
+      <a href="#features">Features</a><a href="#downloads">Downloads</a><a href="https://discord.gg/2SSs3aBMWQ">Community</a>
+      <a class="nav-download" href="#downloads">Get ORPHIX <span>↗</span></a>
+    </nav>
+  </header>
+
+  <main id="home">
+    <section class="hero section-wrap">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="pulse"></span> MINECRAFT JAVA LAUNCHER · VERSION 3.0.15</p>
+        <h1>Your next world<br>starts <em>here.</em></h1>
+        <p class="intro">One launcher for your profiles, mods and worlds. Make it yours, then jump straight into the adventure.</p>
+        <div class="hero-actions"><a class="button primary" href="#downloads">Explore downloads <span>↓</span></a><a class="button quiet" href="#features">See what’s inside <span>→</span></a></div>
+        <div class="trust-row"><span>✦ Fabric ready</span><span>✦ Modrinth mods</span><span>✦ Your profiles stay yours</span></div>
+      </div>
+      <div class="hero-art" aria-label="ORPHIX launcher preview"><img src="assets/launcher-home.png" alt="ORPHIX launcher home screen preview"><div class="art-caption"><span class="online-dot"></span> Built for your next world <b>01 / 03</b></div></div>
+      <div class="orb orb-one"></div><div class="orb orb-two"></div>
+    </section>
+
+    <section class="features section-wrap" id="features">
+      <div class="section-heading"><p class="eyebrow">MADE FOR YOUR ADVENTURE</p><h2>Everything in one place.</h2><p>Keep setup simple. Spend more time playing and creating.</p></div>
+      <div class="feature-grid">
+        <article class="feature-card"><span class="feature-icon">▦</span><h3>Profiles that fit</h3><p>Keep game versions and settings organized for each world.</p><span class="card-index">01</span></article>
+        <article class="feature-card"><span class="feature-icon cyan">✣</span><h3>Find your mods</h3><p>Explore compatible mods and manage your setup in the launcher.</p><span class="card-index">02</span></article>
+        <article class="feature-card"><span class="feature-icon gold">◇</span><h3>Make it yours</h3><p>Preview skins, tune your profile and customize your client.</p><span class="card-index">03</span></article>
+      </div>
+    </section>
+
+    <section class="downloads section-wrap" id="downloads">
+      <div class="download-heading"><div><p class="eyebrow">CHOOSE YOUR PLATFORM</p><h2>Ready when you are.</h2><p>Pick a platform to see its current release status.</p></div><span class="version-pill">LATEST · 3.0.15</span></div>
+      <div class="platform-grid">
+        <article class="platform-card windows-card"><div class="platform-top"><span class="platform-symbol windows">▦</span><span class="status available">AVAILABLE</span></div><h3>Windows</h3><p>ORPHIX Launcher for Windows 10 and 11. Java is bundled with the installer.</p><a class="button primary full" href="https://github.com/PapiaGamerz/OrphixClient/releases/latest/download/ORPHIX-Client-Setup.exe">Download for Windows <span>↓</span></a><a class="text-link" href="https://github.com/PapiaGamerz/OrphixClient/releases/latest">View all releases ↗</a></article>
+        <article class="platform-card android-card"><div class="platform-top"><span class="platform-symbol android">◈</span><span class="status available">DEBUG PREVIEW</span></div><h3>Android</h3><p>ORPHIX Client for Android is available as a debug-signed preview APK. It is for testing and is not a production release.</p><a class="button primary full" href="https://github.com/PapiaGamerz/OrphixClient/releases/latest/download/ORPHIX-Client-Android-3.0.15-debug.apk">Download Android APK <span>↓</span></a><a class="text-link" href="https://discord.gg/2SSs3aBMWQ">Follow Android updates ↗</a></article>
+      </div>
+      <p class="download-note">ORPHIX is an independent project and is not affiliated with Mojang or Microsoft.</p>
+    </section>
+    <section class="closing section-wrap"><div class="closing-mark">✦</div><div><p class="eyebrow">DREAM · BUILD · PLAY</p><h2>Find your next adventure.</h2></div><a class="button quiet" href="https://discord.gg/2SSs3aBMWQ">Join the community ↗</a></section>
+  </main>
+  <footer><a class="brand footer-brand" href="#home"><img src="assets/orphix-logo.png" alt=""><span>ORPHIX<small>CLIENT</small></span></a><span>© <span id="year"></span> ORPHIX Client</span><a href="https://github.com/PapiaGamerz/OrphixClient">GitHub ↗</a></footer>
+  <script src="script.js"></script>
+</body>
+</html>

@@ -28,6 +28,7 @@ public class OrphixSettingsScreen extends Screen {
     private final Screen parent;
     private Tab tab = lastTab;
     private int px, py, pw, ph, cx, cy, cw;
+    private int capturingEmote = -1;
 
     public OrphixSettingsScreen(Screen parent) {
         super(Component.literal("ORPHIX Settings"));
@@ -183,6 +184,11 @@ public class OrphixSettingsScreen extends Screen {
         OrphixConfig c = OrphixConfig.get();
         int y = cy + 4;
         toggle(cx, y, cw, () -> "In-game Emotes: " + onOff(c.emotesEnabled), () -> c.emotesEnabled = !c.emotesEnabled);
+        addRenderableWidget(new OrphixButton(cx, cy + 151, (cw - 6) / 2, 20, "RESET EMOTE KEYS", () -> {
+            c.emoteKeys = new OrphixConfig().emoteKeys;
+            c.save(); capturingEmote = -1;
+        }));
+        addRenderableWidget(new OrphixButton(cx + (cw - 6) / 2 + 6, cy + 151, (cw - 6) / 2, 20, "PREVIEW WAVE", () -> Emotes.preview(0)));
     }
 
     private void voiceTab() {
@@ -229,7 +235,7 @@ public class OrphixSettingsScreen extends Screen {
             case PLAYER -> "Your name, badge and cape in game";
             case PVP -> "Hitbox, hearts, zoom and crosshair for PVP";
             case CLIENT -> "Menus and interface";
-            case EMOTES -> "Trigger chat emotes in game with Shift + 1-0";
+            case EMOTES -> capturingEmote >= 0 ? "Press a number key for this emote · Esc cancels" : "Click a shortcut to change it · Shift+1 is FREE Wave";
             case VOICE -> "Talk with other ORPHIX players — key: M to mute";
             case PERF -> "Live numbers from this game session";
         };
@@ -243,10 +249,40 @@ public class OrphixSettingsScreen extends Screen {
             int col = i / 5, row = i % 5;
             int x = cx + col * (bw + 6), y = cy + 46 + row * 20;
             panel(g, x, y, bw, 17, SURFACE, BORDER);
-            String key = "Shift+" + ((i + 1) % 10);
+            String key = (capturingEmote == i ? "[PRESS]" : "Shift+" + keyDigit(OrphixConfig.get().emoteKeys[i]));
             g.drawString(font, key, x + 6, y + 5, ACCENT, false);
-            g.drawString(font, names[i], x + 52, y + 5, 0xFFE8E8EC, false);
+            g.drawString(font, names[i], x + 58, y + 5, 0xFFE8E8EC, false);
         }
+    }
+
+    private static String keyDigit(int key) { return key == org.lwjgl.glfw.GLFW.GLFW_KEY_0 ? "0" : String.valueOf(key - org.lwjgl.glfw.GLFW.GLFW_KEY_1 + 1); }
+
+    @Override
+    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+        if (super.mouseClicked(event, doubleClick)) return true;
+        double mx = event.x(), my = event.y();
+        if (tab != Tab.EMOTES || event.button() != 0) return false;
+        int bw = (cw - 6) / 2;
+        for (int i = 0; i < 10; i++) {
+            int col = i / 5, row = i % 5, x = cx + col * (bw + 6), y = cy + 46 + row * 20;
+            if (mx >= x && mx <= x + bw && my >= y && my <= y + 17) { capturingEmote = i; return true; }
+        }
+        return false;
+    }
+
+    @Override
+    public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        int key = event.key();
+        if (capturingEmote >= 0) {
+            if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) { capturingEmote = -1; return true; }
+            if (key >= org.lwjgl.glfw.GLFW.GLFW_KEY_0 && key <= org.lwjgl.glfw.GLFW.GLFW_KEY_9) {
+                OrphixConfig c = OrphixConfig.get();
+                for (int i = 0; i < c.emoteKeys.length; i++) if (i != capturingEmote && c.emoteKeys[i] == key) return true;
+                c.emoteKeys[capturingEmote] = key; c.save(); capturingEmote = -1;
+            }
+            return true;
+        }
+        return super.keyPressed(event);
     }
 
     private void drawPerformance(GuiGraphics g) {

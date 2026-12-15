@@ -1,14 +1,9 @@
-# Every push to main that changes the launcher builds a new version (2.0.<build number>) and
-# publishes it as a GitHub release. Installed launchers check at startup and update themselves.
+# Pushing a version tag builds that exact launcher version and publishes it as a GitHub release.
 name: Release ORPHIX Launcher
 
 on:
   push:
-    branches: [main]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - 'orphix-backend/**'
+    tags: ['v*']
   workflow_dispatch:
 
 concurrency:
@@ -37,8 +32,11 @@ jobs:
         shell: pwsh
         run: |
           [xml]$pom = Get-Content pom.xml
-          $p = $pom.project.version.Split('.')
-          $v = "$($p[0]).$($p[1]).${{ github.run_number }}"
+          $v = $pom.project.version
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $tagVersion = $env:GITHUB_REF_NAME -replace '^v', ''
+            if ($tagVersion -ne $v) { throw "Release tag $tagVersion does not match pom.xml version $v" }
+          }
           "ORPHIX_VERSION=$v" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           Write-Host "Building ORPHIX Launcher $v"
 

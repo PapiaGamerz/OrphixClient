@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.AtomicMoveNotSupportedException;
 
 /** Skin validation, local storage and 2D rendering helpers. */
 public final class SkinTools {
@@ -43,17 +44,74 @@ public final class SkinTools {
     public static Skin loadSaved(MainWindow mw, SavedAccount a) {
         Path f = skinFile(mw, a);
         if (!Files.isRegularFile(f)) return null;
-        try { return read(f.toFile()); } catch (Exception e) { return null; }
+        try {
+            Boolean slim = readModel(f);
+            return read(f.toFile(), slim);
+        } catch (Exception e) { return null; }
     }
 
     public static void save(MainWindow mw, SavedAccount a, File src) throws IOException {
+        save(mw, a, src, read(src).slim);
+    }
+
+    /** Save a normalized 64x64 skin and the explicitly selected player model. */
+    public static void save(MainWindow mw, SavedAccount a, File src, boolean slim) throws IOException {
+        Skin skin = read(src, slim);
         Path dest = skinFile(mw, a);
         Files.createDirectories(dest.getParent());
-        Files.copy(src.toPath(), dest, StandardCopyOption.REPLACE_EXISTING);
+        Path tmp = dest.resolveSibling(dest.getFileName() + ".part");
+        Files.write(tmp, encodeNormalized(skin));
+        replace(tmp, dest);
+        Path model = modelFile(dest);
+        Path modelTmp = model.resolveSibling(model.getFileName() + ".part");
+        Files.writeString(modelTmp, slim ? "slim" : "classic");
+        replace(modelTmp, model);
+    }
+
+    /** Encode the validated, normalized skin as a standard 64x64 PNG. */
+    public static byte[] encodeNormalized(File src, boolean slim) throws IOException {
+        return encodeNormalized(read(src, slim));
+    }
+
+    private static byte[] encodeNormalized(Skin skin) throws IOException {
+        java.awt.image.BufferedImage png = new java.awt.image.BufferedImage(
+            64, 64, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        PixelReader pixels = skin.image.getPixelReader();
+        for (int y = 0; y < 64; y++)
+            for (int x = 0; x < 64; x++) png.setRGB(x, y, pixels.getArgb(x, y));
+        try (java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+            if (!javax.imageio.ImageIO.write(png, "PNG", out))
+                throw new IOException("Could not encode the skin PNG.");
+            return out.toByteArray();
+        }
     }
 
     public static void reset(MainWindow mw, SavedAccount a) throws IOException {
-        Files.deleteIfExists(skinFile(mw, a));
+        Path skin = skinFile(mw, a);
+        Files.deleteIfExists(skin);
+        Files.deleteIfExists(modelFile(skin));
+    }
+
+    private static Path modelFile(Path skin) {
+        return skin.resolveSibling(skin.getFileName() + ".model");
+    }
+
+    private static Boolean readModel(Path skin) throws IOException {
+        Path model = modelFile(skin);
+        if (!Files.isRegularFile(model)) return null;
+        try {
+            String value = Files.readString(model).trim();
+            if ("slim".equalsIgnoreCase(value)) return true;
+            if ("classic".equalsIgnoreCase(value)) return false;
+            return null;
+        } catch (IOException ignored) { return null; }
+    }
+
+    private static void replace(Path from, Path to) throws IOException {
+        try { Files.move(from, to, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE); }
+        catch (AtomicMoveNotSupportedException e) {
+            Files.move(from, to, StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 
     // ── Online skins ──────────────────────────────────────────────────────────
@@ -124,6 +182,11 @@ public final class SkinTools {
 
     /** Reads and validates a skin file. Throws IOException with a readable message. */
     public static Skin read(File f) throws IOException {
+        return read(f, null);
+    }
+
+    /** Read a skin, optionally overriding the PNG's heuristic Classic/Slim detection. */
+    public static Skin read(File f, Boolean slimOverride) throws IOException {
         if (f == null || !f.isFile()) throw new IOException("File not found.");
         if (f.length() > 2_000_000) throw new IOException("File is too large to be a skin.");
 
@@ -161,7 +224,7 @@ public final class SkinTools {
             }
             slim = r && l;
         }
-        return new Skin(norm, slim);
+        return new Skin(norm, slimOverride == null ? slim : slimOverride);
     }
 
     /** Converts old 64x32 skins to 64x64 (mirrors right limbs onto left limbs). */

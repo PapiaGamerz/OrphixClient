@@ -39,10 +39,9 @@ public class ServersPage extends BasePage {
         Saved(String name, String address) { this.name = name; this.address = address; }
     }
 
-    private final List<Saved> servers = new ArrayList<>();
+    // The public catalog starts with the approved default. User-local entries are not published servers.
+    private final List<Saved> servers = new ArrayList<>(List.of(new Saved("XD Network", "play.xdgo.fun")));
     private VBox list;
-    private TextField nameField, addressField;
-    private Label formError;
     private int pingRound;
 
     public ServersPage(MainWindow mw) { super(mw); }
@@ -50,37 +49,21 @@ public class ServersPage extends BasePage {
     @Override
     public Region build() {
         Label title = pageTitle("Servers");
-        Label sub = pageSub("Save your favourite servers and join them with the selected profile");
+        Label sub = pageSub("Approved servers · Join with the selected Minecraft profile");
         Button refresh = ghostBtn("Refresh");
         refresh.setOnAction(e -> render(true));
         HBox header = new HBox(12, new VBox(2, title, sub), hSpacer(), refresh);
         header.setAlignment(Pos.CENTER_LEFT);
 
-        nameField = field("Server name", 200);
-        addressField = field("Address, e.g. play.example.net or 192.168.1.5:25565", 340);
-        HBox.setHgrow(addressField, Priority.ALWAYS);
-        Button add = primaryBtn("Add server");
-        add.setOnAction(e -> addServer());
-        addressField.setOnAction(e -> addServer());
-        formError = new Label();
-        formError.setStyle("-fx-text-fill: #ff6b6b; -fx-font-size: 12px;");
-        HBox form = new HBox(10, nameField, addressField, add);
-        form.setAlignment(Pos.CENTER_LEFT);
-        VBox formCard = new VBox(8, form, formError);
-        formCard.setPadding(new Insets(14, 16, 14, 16));
-        formCard.setStyle("-fx-background-color: #10102a; -fx-background-radius: 12;" +
-                          "-fx-border-color: rgba(139,92,246,0.08); -fx-border-radius: 12;");
-
         list = new VBox(10);
 
-        VBox content = new VBox(18, header, formCard, list);
+        VBox content = new VBox(18, header, list);
         content.setPadding(new Insets(28, 32, 32, 32));
         content.setStyle("-fx-background-color: #0a0a1a;");
         ScrollPane sp = new ScrollPane(content);
         sp.setFitToWidth(true);
         sp.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         sp.setStyle("-fx-background: #0a0a1a; -fx-background-color: #0a0a1a;");
-        load();
         root = sp;
         return root;
     }
@@ -90,49 +73,6 @@ public class ServersPage extends BasePage {
 
     // ── data ──────────────────────────────────────────────────────────────
 
-    private Path file() { return mw.pm.getDataRoot().resolve("servers.json"); }
-
-    private void load() {
-        servers.clear();
-        if (!Files.exists(file())) return;
-        try (Reader r = Files.newBufferedReader(file())) {
-            List<Saved> l = GSON.fromJson(r, new TypeToken<List<Saved>>() {}.getType());
-            if (l != null) servers.addAll(l);
-        } catch (Exception e) {
-            System.err.println("[ServersPage] Could not read servers.json: " + e);
-        }
-    }
-
-    private void save() {
-        try {
-            Files.createDirectories(file().getParent());
-            try (Writer w = Files.newBufferedWriter(file())) { GSON.toJson(servers, w); }
-        } catch (Exception e) {
-            mw.overlay.toast("Could not save servers: " + e.getMessage(), true);
-        }
-    }
-
-    private void addServer() {
-        String address = addressField.getText() == null ? "" : addressField.getText().trim();
-        String name = nameField.getText() == null ? "" : nameField.getText().trim();
-        if (address.isEmpty()) { formError.setText("Enter the server address."); return; }
-        try {
-            ServerPinger.Address a = ServerPinger.parse(address);
-            if (a.host().isBlank() || a.port() < 1 || a.port() > 65535) throw new IllegalArgumentException();
-        } catch (Exception e) {
-            formError.setText("That doesn't look like a server address.");
-            return;
-        }
-        for (Saved s : servers)
-            if (s.address.equalsIgnoreCase(address)) { formError.setText("This server is already saved."); return; }
-        servers.add(new Saved(name.isEmpty() ? address : name, address));
-        save();
-        formError.setText("");
-        nameField.clear();
-        addressField.clear();
-        render(true);
-    }
-
     // ── view ──────────────────────────────────────────────────────────────
 
     private void render(boolean ping) {
@@ -140,7 +80,7 @@ public class ServersPage extends BasePage {
         if (servers.isEmpty()) {
             Label h = new Label("No servers yet");
             h.setStyle("-fx-text-fill: #e8e8ec; -fx-font-size: 15px; -fx-font-weight: bold;");
-            Label s = new Label("Add a server above to see who's online and join it in one click.");
+            Label s = new Label("The approved server catalog is currently unavailable.");
             s.setStyle("-fx-text-fill: #8b8b9a; -fx-font-size: 12px;");
             VBox empty = new VBox(6, h, s);
             empty.setAlignment(Pos.CENTER);
@@ -193,10 +133,7 @@ public class ServersPage extends BasePage {
 
         Button join = primaryBtn("Join");
         join.setOnAction(e -> mw.requestLaunch(s.address));
-        Button remove = dangerBtn("Remove");
-        remove.setOnAction(e -> mw.overlay.confirm("Remove server", "Remove " + s.name + " from your list?",
-            "Remove", true, () -> { servers.remove(s); save(); render(false); }));
-        HBox actions = new HBox(8, join, remove);
+        HBox actions = new HBox(8, join);
         actions.setAlignment(Pos.CENTER_RIGHT);
         actions.addEventHandler(MouseEvent.MOUSE_CLICKED, MouseEvent::consume);
 

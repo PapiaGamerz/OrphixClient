@@ -7,7 +7,7 @@
 # Needs JDK 21+ (with jpackage) and Maven on PATH.
 param(
     [string]$Out = (Join-Path $PSScriptRoot '..\dist'),
-    # launcher version; CI passes 2.0.<build number>. Default: the version in pom.xml
+    # launcher version; defaults to the version in pom.xml
     [string]$Version = ''
 )
 $ErrorActionPreference = 'Stop'

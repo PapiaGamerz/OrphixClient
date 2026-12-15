@@ -1,8 +1,8 @@
 {
-  "version": "3.0.14",
+  "version": "3.0.16",
   "jars": {
-    "26.4": "orphix-client-1.0.0+mc26.4.jar",
-    "1.21.11": "orphix-client-3.0.14+mc1.21.11.jar",
-    "1.20.1": "orphix-client-1.0.0+mc1.20.1.jar"
+    "26.4": "orphix-client-3.0.15+mc26.4.jar",
+    "1.21.11": "orphix-client-3.0.16+mc1.21.11.jar",
+    "1.20.1": "orphix-client-3.0.15+mc1.20.1.jar"
   }
 }
