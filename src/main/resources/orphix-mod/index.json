@@ -1,5 +1,5 @@
 {
-  "version": "3.0.16",
+  "version": "3.0.17",
   "jars": {
     "26.4": "orphix-client-3.0.15+mc26.4.jar",
     "1.21.11": "orphix-client-3.0.17+mc1.21.11.jar",
