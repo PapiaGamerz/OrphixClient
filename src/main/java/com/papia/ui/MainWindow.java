@@ -533,7 +533,8 @@ public class MainWindow {
         VBox brandRow = new VBox(5, mark, brandSub);
         brandRow.setAlignment(Pos.CENTER);
         brandRow.setPadding(new Insets(4, 2, 15, 2));
-        brandRow.setOnMouseClicked(e -> switchPage("home"));
+        brandRow.setCursor(Cursor.HAND);
+        brandRow.setOnMouseClicked(e -> showBrandMenu(brandRow));
 
         VBox links = new VBox(4,
             navItem("home", "Home", Icons.PLAY),
@@ -781,14 +782,7 @@ public class MainWindow {
         logo.setAlignment(Pos.CENTER_LEFT);
         logo.setMinWidth(Region.USE_PREF_SIZE);
         logo.setCursor(Cursor.HAND);
-        logo.setOnMouseClicked(e -> overlay.menu(logo, false,
-            Overlay.Item.of(Icons.GEAR,     "Settings", () -> switchPage("settings")),
-            Overlay.Item.of(Icons.GROUP,    "Accounts", () -> switchPage("account")),
-            Overlay.Item.of(Icons.CART,     "Partners", () -> switchPage("partners")),
-            Overlay.Item.of(Icons.TERMINAL, "Console",  () -> switchPage("console")),
-            Overlay.Item.sep(),
-            Overlay.Item.of(Icons.FOLDER,   "Open launcher folder",
-                () -> LauncherConfig.openPath(pm.getDataRoot()))));
+        logo.setOnMouseClicked(e -> showBrandMenu(logo));
 
         // search
         TextField search = new TextField();
@@ -844,9 +838,20 @@ public class MainWindow {
         discord.setOnAction(e -> {
             if (!LauncherConfig.DISCORD_URL.isBlank()) LauncherConfig.openUrl(LauncherConfig.DISCORD_URL);
         });
-        header.getChildren().addAll(searchBox, headerTitle, spacer, discord, mcChip, win);
+        header.getChildren().addAll(logo, searchBox, headerTitle, spacer, discord, mcChip, win);
         WindowChrome.makeDraggable(header, stage);
         return header;
+    }
+
+    private void showBrandMenu(javafx.scene.Node anchor) {
+        overlay.menu(anchor, false,
+            Overlay.Item.of(Icons.GEAR,     "Settings", () -> switchPage("settings")),
+            Overlay.Item.of(Icons.GROUP,    "Accounts", () -> switchPage("account")),
+            Overlay.Item.of(Icons.CART,     "Partners", () -> switchPage("partners")),
+            Overlay.Item.of(Icons.TERMINAL, "Console",  () -> switchPage("console")),
+            Overlay.Item.sep(),
+            Overlay.Item.of(Icons.FOLDER,   "Open launcher folder",
+                () -> LauncherConfig.openPath(pm.getDataRoot())));
     }
 
     // ── account menu ──────────────────────────────────────────────────────────

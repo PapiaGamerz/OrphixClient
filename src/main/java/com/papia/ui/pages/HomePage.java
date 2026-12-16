@@ -1391,8 +1391,6 @@ public class HomePage extends BasePage {
                             final String l = line;
                             Platform.runLater(() -> {
                                 appendLog(l);
-                                ConsolePage cp = (ConsolePage) mw.pages.get("console");
-                                if (cp != null) cp.appendLine(l);
                             });
                         }
                     } catch (Exception ignored) {}
@@ -1510,5 +1508,7 @@ public class HomePage extends BasePage {
 
     private void appendLog(String line) {
         if (logArea != null) logArea.appendText(line + "\n");
+        ConsolePage console = (ConsolePage) mw.pages.get("console");
+        if (console != null) console.appendLine(line);
     }
 }
