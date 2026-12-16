@@ -66,7 +66,7 @@ public final class OrphixMod {
         try (Stream<Path> files = Files.list(modsDir)) {
             for (Path f : files.toList()) {
                 String n = f.getFileName().toString();
-                if (n.startsWith("orphix-client-") && !n.equals(jar) && !n.equals(jar + ".disabled"))
+                if (n.regionMatches(true, 0, "orphix-client-", 0, "orphix-client-".length()) && !n.equals(jar) && !n.equals(jar + ".disabled"))
                     Files.deleteIfExists(f);
             }
         }

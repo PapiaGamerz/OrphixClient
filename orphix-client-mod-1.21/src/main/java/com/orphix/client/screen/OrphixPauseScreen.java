@@ -28,16 +28,18 @@ public class OrphixPauseScreen extends Screen {
         int bh = height < 260 ? 19 : 23;
         int header = 42;
         int rowGap = 5;
-        panelH = header + 28 + rowGap + bh + 4 * (bh + gap) + bh + 26;
+        panelH = header + 7 * bh + rowGap + 5 * gap + 26;
         panelH = Math.min(panelH, height - 12);
         panelX = (width - panelW) / 2;
         panelY = (height - panelH) / 2;
 
         int left = panelX + 12;
         int y = panelY + header;
-        addRenderableWidget(new OrphixButton(left, y, full, 28, "BACK TO GAME", () -> minecraft.setScreen(null))
+        int resumeW = Math.min(220, full);
+        addRenderableWidget(new OrphixButton(panelX + (panelW - resumeW) / 2, y, resumeW, bh,
+            "BACK TO GAME", () -> minecraft.setScreen(null))
             .primary(true).hint("▶"));
-        y += 28 + rowGap;
+        y += bh + rowGap;
 
         addRenderableWidget(new OrphixButton(left, y, full, bh, "BACK TO ORPHIX HOME",
             minecraft::stop).hint("Save & exit"));
@@ -126,9 +128,7 @@ public class OrphixPauseScreen extends Screen {
 
         int logoX = panelX + 12;
         int logoY = panelY + 8;
-        OrphixUi.logo(g, logoX, logoY, 22, 1f);
-        OrphixUi.pixelText(g, "ORPHIX", logoX + 29, logoY + 1, 2, 0xFFFFFFFF);
-        OrphixUi.pixelText(g, "CLIENT", logoX + 30, logoY + 16, 1, ACCENT);
+        brandLogo(g, logoX, logoY, 92, 31);
         String player = minecraft.getUser().getName();
         int playerW = font.width(player);
         g.drawString(font, player, panelX + panelW - playerW - 12, panelY + 16, TEXT, false);

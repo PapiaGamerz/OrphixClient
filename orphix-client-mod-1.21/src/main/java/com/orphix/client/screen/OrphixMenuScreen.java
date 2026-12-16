@@ -9,58 +9,80 @@ import net.minecraft.client.gui.screens.CreditsAndAttributionScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
+import net.minecraft.client.gui.screens.options.SkinCustomizationScreen;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 import static com.orphix.client.screen.OrphixUi.*;
 
-/** ORPHIX Client main menu (replaces the vanilla title screen; every vanilla destination is kept). */
+/** Responsive ORPHIX title screen with working Minecraft destinations. */
 public class OrphixMenuScreen extends Screen {
 
     private static final String COPYRIGHT = "Copyright Mojang AB. Do not distribute!";
     private int copyrightX, copyrightY, copyrightW;
+    private int centerX, centerW, heroY, logoW, logoH, actionY, actionH, actionGap;
+    private boolean showSidePanels;
 
     public OrphixMenuScreen() { super(Component.literal("ORPHIX Client")); }
 
     @Override
     protected void init() {
-        int left = Math.max(24, width / 14);
-        int bw = Math.min(220, width / 3);
-        int bh = 20, gap = 5;
-        int y = Math.max(70, height / 2 - 78);
+        clearWidgets();
+        showSidePanels = width >= 900 && height >= 390;
+        int sideW = showSidePanels ? Math.min(174, width / 5) : 0;
+        centerW = showSidePanels ? Math.min(360, width - sideW * 2 - 70) : Math.min(380, width - 32);
+        centerX = (width - centerW) / 2;
+        heroY = Math.max(42, height / 2 - 174);
+        logoW = Math.min(300, Math.max(190, centerW - 20));
+        logoH = logoW / 3;
+        actionY = heroY + logoH + 39;
+        actionH = height < 350 ? 20 : 25;
+        actionGap = height < 350 ? 4 : 6;
+        int buttonW = Math.min(360, centerW);
 
-        addRenderableWidget(new OrphixButton(left, y, bw, bh, "Singleplayer",
+        // Compact top navigation. Every tab opens a real Minecraft/ORPHIX screen.
+        int navX = Math.max(166, width / 2 - 154);
+        int navY = 14;
+        int navH = 25;
+        addRenderableWidget(new OrphixButton(navX, navY, 62, navH, "PLAY",
             () -> minecraft.setScreen(new SelectWorldScreen(this))).primary(true));
-        y += bh + gap;
-        OrphixButton mp = new OrphixButton(left, y, bw, bh, "Multiplayer",
-            () -> minecraft.setScreen(new JoinMultiplayerScreen(this)));
-        mp.active = minecraft.allowsMultiplayer();
-        addRenderableWidget(mp);
-        y += bh + gap;
-        OrphixButton realms = new OrphixButton(left, y, bw, bh, "Minecraft Realms",
-            () -> minecraft.setScreen(new RealmsMainScreen(this)));
-        realms.active = minecraft.allowsRealms();
-        addRenderableWidget(realms);
-        y += bh + gap;
-        addRenderableWidget(new OrphixButton(left, y, bw, bh, "Mods", this::openMods)
-            .hint(FabricLoader.getInstance().getAllMods().size() + " loaded"));
-        y += bh + gap;
-        addRenderableWidget(new OrphixButton(left, y, bw, bh, "ORPHIX Settings",
-            () -> minecraft.setScreen(new OrphixSettingsScreen(this))).hint(OrphixClient.settingsKeyName()));
-        y += bh + gap;
-        addRenderableWidget(new OrphixButton(left, y, bw, bh, "Options",
-            () -> minecraft.setScreen(new OptionsScreen(this, minecraft.options))));
-        y += bh + gap + 8;
-        addRenderableWidget(new OrphixButton(left, y, bw, bh, "Quit Game", minecraft::stop));
+        navX += 68;
+        addRenderableWidget(new OrphixButton(navX, navY, 62, navH, "MODS", this::openMods));
+        navX += 68;
+        boolean iris = FabricLoader.getInstance().isModLoaded("iris");
+        addRenderableWidget(new OrphixButton(navX, navY, 72, navH, "SHADERS", this::openShaders)
+            .active(iris).hint(iris ? null : "IRIS"));
+        navX += 78;
+        addRenderableWidget(new OrphixButton(navX, navY, 80, navH, "SETTINGS",
+            () -> minecraft.setScreen(new OrphixSettingsScreen(this))));
 
-        // player preview with the real skin of the signed-in account
-        int pw = Math.min(110, width / 6), ph = Math.min(180, height / 2);
-        if (width > 420) {
-            PlayerSkinWidget skin = new PlayerSkinWidget(pw, ph, minecraft.getEntityModels(),
+        addRenderableWidget(new OrphixButton(centerX, actionY, buttonW, actionH, "SINGLEPLAYER",
+            () -> minecraft.setScreen(new SelectWorldScreen(this))).primary(true).hint("PLAY"));
+        int y = actionY + actionH + actionGap;
+        addRenderableWidget(new OrphixButton(centerX, y, buttonW, actionH, "MULTIPLAYER",
+            () -> minecraft.setScreen(new JoinMultiplayerScreen(this))).hint("SERVERS"));
+        y += actionH + actionGap;
+        addRenderableWidget(new OrphixButton(centerX, y, buttonW, actionH, "ORPHIX MODS", this::openMods)
+            .hint(FabricLoader.getInstance().getAllMods().size() + " LOADED"));
+        y += actionH + actionGap;
+        OrphixButton realms = new OrphixButton(centerX, y, buttonW, actionH, "MINECRAFT REALMS",
+            () -> minecraft.setScreen(new RealmsMainScreen(this)));
+        realms.active(minecraft.allowsRealms()).hint(minecraft.allowsRealms() ? "OPEN" : "UNAVAILABLE");
+        addRenderableWidget(realms);
+
+        if (showSidePanels) {
+            int panelY = Math.max(64, height / 2 - 128);
+            int panelH = Math.min(264, height - panelY - 34);
+            int leftX = 18;
+            int skinW = 76, skinH = Math.min(144, panelH - 78);
+            PlayerSkinWidget skin = new PlayerSkinWidget(skinW, skinH, minecraft.getEntityModels(),
                 minecraft.getSkinManager().createLookup(minecraft.getGameProfile(), false));
-            skin.setPosition(width - pw - Math.max(40, width / 9), height / 2 - ph / 2 - 10);
+            skin.setPosition(leftX + (sideW - skinW) / 2, panelY + 56);
             addRenderableWidget(skin);
+            int wardrobeY = panelY + panelH - 34;
+            addRenderableWidget(new OrphixButton(leftX + 12, wardrobeY, sideW - 24, 25, "WARDROBE",
+                () -> minecraft.setScreen(new SkinCustomizationScreen(this, minecraft.options))).hint("SKIN"));
         }
     }
 
@@ -75,53 +97,98 @@ public class OrphixMenuScreen extends Screen {
         minecraft.setScreen(new OrphixModsScreen(this));
     }
 
+    private void openShaders() {
+        if (!FabricLoader.getInstance().isModLoaded("iris")) return;
+        try {
+            Class<?> apiType = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
+            Object api = apiType.getMethod("getInstance").invoke(null);
+            Object screen = apiType.getMethod("openMainIrisScreenObj", Object.class).invoke(api, this);
+            if (screen instanceof Screen irisScreen) {
+                minecraft.setScreen(irisScreen);
+                return;
+            }
+        } catch (ReflectiveOperationException e) {
+            OrphixClient.LOG.warn("Iris was detected but its shader screen could not be opened", e);
+        }
+        minecraft.setScreen(new OptionsScreen(this, minecraft.options));
+    }
+
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         renderPanorama(g, partialTick);
-        // legibility gradient: dark on the menu side, clear in the middle
-        g.fillGradient(0, 0, width, height, 0x800A0A1A, 0xC00A0A1A);
-        int half = width / 2;
-        for (int i = 0; i < half; i += 4) {
-            int a = (int) (0xE0 * (1 - (double) i / half));
-            g.fill(i, 0, i + 4, height, (a << 24) | 0x060612);
-        }
+        g.fillGradient(0, 0, width, height, 0x65070818, 0xC70A0818);
+        // Purple side washes echo the Orphix launcher while keeping Minecraft panorama visible.
+        int glow = (int) (0x20 + 0x12 * (0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 900.0)));
+        g.fillGradient(0, 0, width / 3, height, (glow << 24) | 0x6826B5, 0x00000000);
+        g.fillGradient(width * 2 / 3, 0, width, height, 0x00000000, (glow << 24) | 0x301070);
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        super.render(g, mouseX, mouseY, partialTick);
-        int left = Math.max(24, width / 14);
+        // glass header
+        panel(g, 12, 10, width - 24, 34, 0xB20B0A1B, 0x506F55C7);
+        brandLogo(g, 22, 13, 136, 28);
 
-        // brand
-        OrphixUi.logo(g, left, 20, 30, 1f);
-        OrphixUi.pixelText(g, "ORPHIX", left + 38, 22, 2, 0xFFFFFFFF);
-        OrphixUi.pixelText(g, "CLIENT", left + 38, 40, 1, ACCENT);
+        // hero logo and tagline
+        int centerLogoX = centerX + (centerW - logoW) / 2;
+        brandLogo(g, centerLogoX, heroY, logoW, logoH);
+        g.fill(centerX + centerW / 4, heroY + logoH + 12, centerX + centerW * 3 / 4,
+            heroY + logoH + 13, 0x809A65F5);
+        g.drawCenteredString(font, "DREAM  •  BUILD  •  PLAY", centerX + centerW / 2,
+            heroY + logoH + 19, 0xFFE9DFFF);
 
-        int y = Math.max(70, height / 2 - 78) - 14;
-        g.drawString(font, "Welcome back, " + minecraft.getUser().getName(), left, y, MUTED, false);
+        // player preview card
+        if (showSidePanels) {
+            int sideW = Math.min(174, width / 5);
+            int panelY = Math.max(64, height / 2 - 128);
+            int panelH = Math.min(264, height - panelY - 34);
+            int x = 18;
+            panel(g, x, panelY, sideW, panelH, 0xB90A091A, 0xB05D43A8);
+            panel(g, x + 10, panelY + 10, sideW - 20, 25, 0xB5161228, 0x6058418E);
+            g.drawString(font, "YOUR CHARACTER", x + 18, panelY + 18, TEXT, false);
+            g.drawCenteredString(font, minecraft.getUser().getName(), x + sideW / 2,
+                panelY + panelH - 52, 0xFFD7C7FF);
+            g.drawCenteredString(font, minecraft.getUser().getAccessToken().length() > 2
+                ? "MICROSOFT ACCOUNT" : "LOCAL PROFILE", x + sideW / 2,
+                panelY + panelH - 42, MUTED);
 
-        // account card under the player preview
-        if (width > 420) {
-            int pw = Math.min(110, width / 6), ph = Math.min(180, height / 2);
-            int px = width - pw - Math.max(40, width / 9);
-            int cy = height / 2 + ph / 2 - 4;
-            int cw = Math.max(pw + 40, 150), cx = px + pw / 2 - cw / 2;
-            panel(g, cx, cy, cw, 34, 0xD0141418, 0x40FFFFFF);
-            g.drawString(font, minecraft.getUser().getName(), cx + 8, cy + 6, 0xFFFFFFFF, false);
-            boolean online = minecraft.getUser().getAccessToken().length() > 2;
-            g.drawString(font, online ? "Microsoft account" : "Offline account", cx + 8, cy + 19, MUTED, false);
-            g.fill(cx + cw - 12, cy + 8, cx + cw - 7, cy + 13, online ? 0xFF22C55E : 0xFF6B6B78);
+            int rightX = width - sideW - 18;
+            panel(g, rightX, panelY, sideW, panelH, 0xB90A091A, 0xB05D43A8);
+            g.drawString(font, "GAME PROFILE", rightX + 12, panelY + 14, TEXT, false);
+            g.fill(rightX + 12, panelY + 31, rightX + sideW - 12, panelY + 32, 0x604A3C76);
+            info(g, "Minecraft", OrphixClient.minecraftVersion(), rightX + 12, panelY + 44, sideW - 24);
+            info(g, "Fabric", OrphixClient.loaderVersion(), rightX + 12, panelY + 68, sideW - 24);
+            info(g, "Loaded mods", Integer.toString(FabricLoader.getInstance().getAllMods().size()),
+                rightX + 12, panelY + 92, sideW - 24);
+            info(g, "Profile", OrphixClient.profileName(), rightX + 12, panelY + 116, sideW - 24);
+            panel(g, rightX + 12, panelY + panelH - 37, sideW - 24, 24, 0xA20E241A, 0x6042AA72);
+            g.fill(rightX + 21, panelY + panelH - 28, rightX + 27, panelY + panelH - 22, 0xFF35D07F);
+            g.drawString(font, "READY TO PLAY", rightX + 33, panelY + panelH - 29, 0xFFE3F8E9, false);
         }
 
-        // footer: version + Mojang copyright / credits (kept as required)
-        g.drawString(font, "ORPHIX Client " + OrphixClient.version() + "  ·  Minecraft " + OrphixClient.minecraftVersion()
-            + "  ·  Fabric " + OrphixClient.loaderVersion(), 6, height - 12, 0xFF8B8B9A, false);
+        // live performance badge; values come from Minecraft, no placeholder stats.
+        panel(g, 12, height - 29, 126, 22, 0xB90A091A, 0x805D43A8);
+        g.drawString(font, "FPS " + minecraft.getFps(), 22, height - 21, 0xFFE7D9FF, false);
+        String version = "ORPHIX CLIENT v" + OrphixClient.version();
+        g.drawCenteredString(font, version, width / 2, height - 13, 0xFFD4C8ED);
         copyrightW = font.width(COPYRIGHT);
-        copyrightX = width - copyrightW - 6;
+        copyrightX = width - copyrightW - 8;
         copyrightY = height - 12;
-        boolean hover = mouseX >= copyrightX && mouseY >= copyrightY - 2 && mouseY < copyrightY + 10;
-        g.drawString(font, COPYRIGHT, copyrightX, copyrightY, hover ? 0xFFFFFFFF : 0xFF8B8B9A, false);
+        boolean hover = mouseX >= copyrightX && mouseX <= copyrightX + copyrightW
+            && mouseY >= copyrightY - 2 && mouseY < copyrightY + 10;
+        g.drawString(font, COPYRIGHT, copyrightX, copyrightY, hover ? 0xFFFFFFFF : 0xFF9290A8, false);
         if (hover) g.fill(copyrightX, copyrightY + 9, copyrightX + copyrightW, copyrightY + 10, 0xFFFFFFFF);
+
+        super.render(g, mouseX, mouseY, partialTick);
+    }
+
+    private void info(GuiGraphics g, String label, String value, int x, int y, int maxWidth) {
+        g.drawString(font, label, x, y, MUTED, false);
+        int valueW = font.width(value);
+        String shown = value;
+        while (font.width(shown) > maxWidth && shown.length() > 3)
+            shown = shown.substring(0, shown.length() - 2) + "…";
+        g.drawString(font, shown, x, y + 10, TEXT, false);
     }
 
     @Override

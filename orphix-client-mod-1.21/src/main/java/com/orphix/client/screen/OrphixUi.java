@@ -1,6 +1,7 @@
 package com.orphix.client.screen;
 
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.Identifier;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -12,7 +13,14 @@ public final class OrphixUi {
     public static final int ACCENT = 0xFF8B5CF6, ACCENT_DARK = 0xFF7C3AED, TEXT = 0xFFEAEAF4, MUTED = 0xFF7C7C9A;
     @Deprecated public static final int ORANGE = ACCENT, ORANGE_DARK = ACCENT_DARK;
 
+    private static final Identifier BRAND_LOGO = Identifier.fromNamespaceAndPath("orphix", "textures/logo.png");
+
     private OrphixUi() {}
+
+    /** Draw the official ORPHIX wordmark texture at the requested size. */
+    public static void brandLogo(GuiGraphics g, int x, int y, int width, int height) {
+        g.blit(BRAND_LOGO, x, y, width, height, 0f, 0f, 1f, 1f);
+    }
 
     public static int alpha(int argb, float a) {
         int al = Math.round(((argb >>> 24) & 0xFF) * Math.max(0, Math.min(1, a)));
