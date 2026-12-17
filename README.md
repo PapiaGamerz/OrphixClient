@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/orphix-logo.png" alt="ORPHIX Client" width="560">
+  <img src="/images/orphix-logo.png" alt="ORPHIX Client" width="560">
 </p>
 
 <p align="center">
