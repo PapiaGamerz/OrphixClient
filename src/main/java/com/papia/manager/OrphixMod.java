@@ -51,6 +51,31 @@ public final class OrphixMod {
 
     public static boolean supports(String mcVersion) { return jarFor(mcVersion) != null; }
 
+    /** Every Minecraft version a bundled ORPHIX Client jar exists for, newest first. */
+    public static java.util.List<String> supportedVersions() {
+        JsonObject jars = index().has("jars") ? index().getAsJsonObject("jars") : new JsonObject();
+        java.util.List<String> out = new java.util.ArrayList<>(jars.keySet());
+        // Newest first, comparing each dotted number rather than the string, so 1.21.11 sorts
+        // above 1.21.2 and the 26.x line above all of 1.x.
+        out.sort((a, b) -> compareVersions(b, a));
+        return out;
+    }
+
+    /** Orders two plain release ids. Negative when a is older. */
+    static int compareVersions(String a, String b) {
+        String[] x = a.split("\\."), y = b.split("\\.");
+        for (int i = 0; i < Math.max(x.length, y.length); i++) {
+            int xi = i < x.length ? parse(x[i]) : 0;
+            int yi = i < y.length ? parse(y[i]) : 0;
+            if (xi != yi) return Integer.compare(xi, yi);
+        }
+        return 0;
+    }
+
+    private static int parse(String s) {
+        try { return Integer.parseInt(s); } catch (NumberFormatException e) { return 0; }
+    }
+
     public static String version() {
         return index().has("version") ? index().get("version").getAsString() : "?";
     }

@@ -465,19 +465,53 @@ public final class HudElements {
     public static final Element KEYSTROKE_HUD = new Element(KEYSTROKES, "Keystrokes", "HUD") {
         @Override public boolean enabled(OrphixConfig c) { return c.hudKeystrokes; }
 
+        /** Rows: WASD (two), mouse, then whichever of space / sneak / sprint are switched on. */
+        private int rows(OrphixConfig c) {
+            int n = 3;
+            if (c.hudKeysSpace) n++;
+            if (c.hudKeysModifiers) n++;
+            return n;
+        }
+
         @Override public int[] measure(Minecraft mc) {
-            return new int[] { KEY * 3 + KEY_GAP * 2, KEY * 3 + KEY_GAP * 2 };
+            int w = KEY * 3 + KEY_GAP * 2;
+            int r = rows(OrphixConfig.get());
+            return new int[] { w, KEY * r + KEY_GAP * (r - 1) };
         }
 
         @Override public void draw(GuiGraphics g, Minecraft mc, int x, int y, HudLayout.Slot slot) {
             var o = mc.options;
-            key(g, mc, x + KEY + KEY_GAP, y, KEY, "W", o.keyUp.isDown(), slot);
-            key(g, mc, x, y + KEY + KEY_GAP, KEY, "A", o.keyLeft.isDown(), slot);
-            key(g, mc, x + KEY + KEY_GAP, y + KEY + KEY_GAP, KEY, "S", o.keyDown.isDown(), slot);
-            key(g, mc, x + (KEY + KEY_GAP) * 2, y + KEY + KEY_GAP, KEY, "D", o.keyRight.isDown(), slot);
-            int mbW = (KEY * 3 + KEY_GAP * 2 - KEY_GAP) / 2;
-            key(g, mc, x, y + (KEY + KEY_GAP) * 2, mbW, "LMB", o.keyAttack.isDown(), slot);
-            key(g, mc, x + mbW + KEY_GAP, y + (KEY + KEY_GAP) * 2, mbW, "RMB", o.keyUse.isDown(), slot);
+            OrphixConfig c = OrphixConfig.get();
+            int full = KEY * 3 + KEY_GAP * 2;
+            int step = KEY + KEY_GAP;
+            int row = 0;
+
+            key(g, mc, x + step, y, KEY, "W", o.keyUp.isDown(), slot);
+            row++;
+            key(g, mc, x, y + step * row, KEY, "A", o.keyLeft.isDown(), slot);
+            key(g, mc, x + step, y + step * row, KEY, "S", o.keyDown.isDown(), slot);
+            key(g, mc, x + step * 2, y + step * row, KEY, "D", o.keyRight.isDown(), slot);
+            row++;
+
+            // The click counts live on the buttons they belong to, so one glance gives both
+            // what is held and how fast it is being clicked.
+            int mbW = (full - KEY_GAP) / 2;
+            String left = c.hudKeysCps ? "LMB " + cps(leftClicks) : "LMB";
+            String right = c.hudKeysCps ? "RMB " + cps(rightClicks) : "RMB";
+            key(g, mc, x, y + step * row, mbW, left, o.keyAttack.isDown(), slot);
+            key(g, mc, x + mbW + KEY_GAP, y + step * row, mbW, right, o.keyUse.isDown(), slot);
+            row++;
+
+            if (c.hudKeysSpace) {
+                key(g, mc, x, y + step * row, full, "SPACE", o.keyJump.isDown(), slot);
+                row++;
+            }
+            if (c.hudKeysModifiers) {
+                int halfW = (full - KEY_GAP) / 2;
+                key(g, mc, x, y + step * row, halfW, "SHIFT", o.keyShift.isDown(), slot);
+                key(g, mc, x + halfW + KEY_GAP, y + step * row, halfW, "CTRL",
+                    o.keySprint.isDown(), slot);
+            }
         }
     };
 
@@ -487,8 +521,12 @@ public final class HudElements {
         int border = pressed ? ACCENT : 0xFF1E1E3A;
         g.fill(x, y, x + w, y + KEY, fade(border, slot.opacity));
         g.fill(x + 1, y + 1, x + w - 1, y + KEY - 1, fade(bg, slot.opacity));
-        int tw = mc.font.width(label);
-        g.drawString(mc.font, label, x + (w - tw) / 2, y + (KEY - 8) / 2,
+        // "LMB 12" on a narrow key would otherwise run past its edge into the next one.
+        String text = label;
+        while (mc.font.width(text) > w - 4 && text.length() > 1)
+            text = text.substring(0, text.length() - 1);
+        int tw = mc.font.width(text);
+        g.drawString(mc.font, text, x + (w - tw) / 2, y + (KEY - 8) / 2,
             fade(0xFFFFFFFF, slot.opacity), true);
     }
 

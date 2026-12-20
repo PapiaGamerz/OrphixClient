@@ -1,6 +1,7 @@
 package com.papia.ui.pages;
 
 import com.papia.manager.LaunchManager;
+import com.papia.manager.VersionSupport;
 import com.papia.manager.ModrinthClient;
 import com.papia.model.Profile;
 import com.papia.ui.Anim;
@@ -724,9 +725,18 @@ public class ProfilesPage extends BasePage {
     private String versionTag(LaunchManager.VersionEntry v) {
         if ("snapshot".equals(v.type())) return "Snapshot";
         if (v.type().startsWith("old")) return "Legacy";
+        // Say plainly whether ORPHIX Client runs here. A version with no bundled jar still
+        // plays, but none of ORPHIX's own features load, and the card should not imply
+        // otherwise just because the version is new.
+        if (!VersionSupport.hasOrphixClient(v.id())) return "Vanilla only";
         if (releases != null && !releases.isEmpty() && releases.get(0).id().equals(v.id()))
             return "Latest release";
-        return "Release";
+        return "ORPHIX Client";
+    }
+
+    /** The sentence shown under a version, explaining what ORPHIX can do with it. */
+    private String versionNote(String id) {
+        return VersionSupport.of(id).reason();
     }
 
     private void selectVersion(String id) {

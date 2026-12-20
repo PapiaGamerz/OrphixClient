@@ -122,6 +122,35 @@ public class HudEditorScreen extends Screen {
                 buildControls();
             }));
         cy += bh + 3;
+
+        // Options that belong to one module only. Keystrokes is the one with parts a player
+        // wants to switch on and off, and the editor is where they are already looking at it,
+        // so the rows are toggled here rather than only in the settings screen.
+        if (HudElements.KEYSTROKES.equals(selected)) {
+            OrphixConfig kc = OrphixConfig.get();
+            addRenderableWidget(new OrphixButton(x, cy, bw, bh,
+                "SPACE ROW " + (kc.hudKeysSpace ? "ON" : "OFF"), () -> {
+                    kc.hudKeysSpace = !kc.hudKeysSpace;
+                    kc.save();
+                    buildControls();
+                }));
+            cy += bh + 3;
+            addRenderableWidget(new OrphixButton(x, cy, bw, bh,
+                "SHIFT/CTRL " + (kc.hudKeysModifiers ? "ON" : "OFF"), () -> {
+                    kc.hudKeysModifiers = !kc.hudKeysModifiers;
+                    kc.save();
+                    buildControls();
+                }));
+            cy += bh + 3;
+            addRenderableWidget(new OrphixButton(x, cy, bw, bh,
+                "CPS ON KEYS " + (kc.hudKeysCps ? "ON" : "OFF"), () -> {
+                    kc.hudKeysCps = !kc.hudKeysCps;
+                    kc.save();
+                    buildControls();
+                }));
+            cy += bh + 3;
+        }
+
         addRenderableWidget(new OrphixButton(x, cy, bw, bh, "RESET THIS", () -> {
             HudLayout.Slot d = HudLayout.defaults().slot(selected);
             s.x = d.x; s.y = d.y; s.scale = d.scale; s.opacity = d.opacity;

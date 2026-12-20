@@ -1,0 +1,18 @@
+{
+  "_comment": "Frame-based cape animation. Drop the frames list (or leave one entry) and the cape renders as an ordinary static texture.",
+  "frametime": 2,
+  "frames": [
+    "entity/orphix_founder_cape",
+    "entity/orphix_founder_cape_1",
+    "entity/orphix_founder_cape_2",
+    "entity/orphix_founder_cape_3",
+    "entity/orphix_founder_cape_4",
+    "entity/orphix_founder_cape_5",
+    "entity/orphix_founder_cape_6",
+    "entity/orphix_founder_cape_7",
+    "entity/orphix_founder_cape_8",
+    "entity/orphix_founder_cape_9",
+    "entity/orphix_founder_cape_10",
+    "entity/orphix_founder_cape_11"
+  ]
+}

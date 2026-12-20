@@ -134,6 +134,13 @@ public class LaunchManager {
                           StatusCallback cb, StatsCallback statsCb,
                           String joinServer) throws Exception {
 
+        // Refused here rather than in the UI alone: a profile saved before the version rules
+        // existed, or edited by hand, would otherwise download a client ORPHIX cannot run.
+        VersionSupport.Status support = VersionSupport.of(profile.getVersion());
+        if (!support.playable())
+            throw new IllegalStateException("ORPHIX cannot launch Minecraft "
+                + profile.getVersion() + ". " + support.reason());
+
         Tracker tracker = new Tracker(statsCb);
 
         Path root     = pm.getDataRoot();

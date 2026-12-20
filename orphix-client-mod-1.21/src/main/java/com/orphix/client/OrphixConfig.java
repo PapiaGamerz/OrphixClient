@@ -44,8 +44,21 @@ public final class OrphixConfig {
     public boolean showBadge = true;
     public boolean showOwnNameplate = true;
     public boolean showCape = true;
-    /** ORPHIX Fullbright: OFF | AUTO_NIGHT | ALWAYS. Stored by name so the file stays readable. */
-    public String fullbrightMode = "OFF";
+    /** Animated capes. Off makes every cape render as its first, static frame. */
+    public boolean capeAnimation = true;
+    /** Keystrokes rows beyond WASD and the mouse buttons. */
+    public boolean hudKeysSpace = true;
+    public boolean hudKeysModifiers = true;
+    /** Show the click rate on the LMB/RMB keys themselves. */
+    public boolean hudKeysCps = true;
+    /**
+     * ORPHIX Fullbright: OFF | AUTO_NIGHT | ALWAYS. Stored by name so the file stays readable.
+     *
+     * <p>On by default, following the night. The point of the feature is that a player never
+     * has to think about it: they log in, night falls, and they can still see. Shipping it off
+     * would mean every player had to find a setting before it did anything.
+     */
+    public String fullbrightMode = "AUTO_NIGHT";
     /** How far toward full brightness Fullbright goes, 0-100. */
     public int fullbrightStrength = 100;
     public boolean hudFps = true;

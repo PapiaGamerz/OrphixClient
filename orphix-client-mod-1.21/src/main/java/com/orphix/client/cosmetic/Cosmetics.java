@@ -64,11 +64,23 @@ public final class Cosmetics {
     public static ClientAsset.Texture capeFor(UUID uuid) {
         if (uuid == null) return null;
         if (!com.orphix.client.OrphixConfig.get().showCape) return null;
-        if (uuid.equals(localUuid)) return localCape == null ? null : CAPES.get(localCape);
+        if (uuid.equals(localUuid)) return localCape == null ? null : animated(localCape);
         Optional<String> known = cache.get(uuid);
-        if (known != null) return known.map(CAPES::get).orElse(null);
+        if (known != null) return known.map(Cosmetics::animated).orElse(null);
         if (!api.isEmpty() && uuid.version() == 4 && pending.add(uuid)) lookup(uuid);   // offline UUIDs (v3) are never public
         return null;
+    }
+
+    /**
+     * The cape texture for an id, showing its current animation frame.
+     *
+     * <p>Called once per rendered frame per player. A cape with no animation description comes
+     * straight back as its single static texture, so nothing changes for one that has none.
+     */
+    private static ClientAsset.Texture animated(String capeId) {
+        ClientAsset.Texture still = CAPES.get(capeId);
+        if (still == null) return null;
+        return CapeAnimation.current(capeId, still);
     }
 
     /** The ORPHIX badge: you (this client), and players the ORPHIX backend confirms use ORPHIX. */

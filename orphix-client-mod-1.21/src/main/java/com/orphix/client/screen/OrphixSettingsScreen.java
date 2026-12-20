@@ -107,25 +107,6 @@ public class OrphixSettingsScreen extends Screen {
         toggle(cx, y, cw, () -> "Smooth zoom: " + onOff(c.smoothZoom), () -> c.smoothZoom = !c.smoothZoom);
         y += 28;
         toggle(cx, y, cw, () -> "Scroll to change zoom: " + onOff(c.zoomScroll), () -> c.zoomScroll = !c.zoomScroll);
-        y += 28;
-
-        // Fullbright. It only changes what this client draws: the brightness in Video Settings
-        // is read, never written, so turning this off restores the player's own lighting.
-        toggle(cx, y, cw, () -> "Fullbright: " + Fullbright.mode().label,
-            () -> Fullbright.cycle());
-        y += 28;
-        toggle(cx, y, half, () -> "Strength: " + c.fullbrightStrength + "%", () -> {
-            c.fullbrightStrength = c.fullbrightStrength >= 100 ? 25 : c.fullbrightStrength + 25;
-            c.save();
-        });
-        addRenderableWidget(new OrphixButton(cx + half + 6, y, half, 24, "Reset",
-            () -> {
-                c.fullbrightMode = "OFF";
-                c.fullbrightStrength = 100;
-                c.save();
-                Fullbright.reset();
-                rebuild();
-            }).hint("defaults"));
     }
 
     private void hudTab() {
@@ -138,6 +119,19 @@ public class OrphixSettingsScreen extends Screen {
         y += 28;
         toggle(cx, y, half, () -> "FPS: " + onOff(c.hudFps), () -> c.hudFps = !c.hudFps);
         toggle(cx + half + 6, y, half, () -> "Coordinates: " + onOff(c.hudCoords), () -> c.hudCoords = !c.hudCoords);
+        y += 28;
+        toggle(cx, y, half, () -> "Keystrokes: " + onOff(c.hudKeystrokes),
+            () -> c.hudKeystrokes = !c.hudKeystrokes);
+        toggle(cx + half + 6, y, half, () -> "  \u00b7 Space row: " + onOff(c.hudKeysSpace),
+            () -> c.hudKeysSpace = !c.hudKeysSpace);
+        y += 28;
+        toggle(cx, y, half, () -> "  \u00b7 Shift / Ctrl: " + onOff(c.hudKeysModifiers),
+            () -> c.hudKeysModifiers = !c.hudKeysModifiers);
+        toggle(cx + half + 6, y, half, () -> "  \u00b7 CPS on keys: " + onOff(c.hudKeysCps),
+            () -> c.hudKeysCps = !c.hudKeysCps);
+        y += 28;
+        toggle(cx, y, half, () -> "Cape animation: " + onOff(c.capeAnimation),
+            () -> c.capeAnimation = !c.capeAnimation);
         y += 28;
         toggle(cx, y, half, () -> "Memory: " + onOff(c.hudMemory), () -> c.hudMemory = !c.hudMemory);
         toggle(cx + half + 6, y, half, () -> "Zoom indicator: " + onOff(c.hudZoom), () -> c.hudZoom = !c.hudZoom);
@@ -206,7 +200,27 @@ public class OrphixSettingsScreen extends Screen {
 
     private void clientTab() {
         OrphixConfig c = OrphixConfig.get();
-        int y = cy + 4;
+        int half = (cw - 6) / 2, y = cy + 4;
+        // Fullbright, a lighting feature, so it lives with the other client options rather
+        // than under Zoom where it was easy to miss. It only changes what this client draws: the brightness in Video Settings
+        // is read, never written, so turning this off restores the player's own lighting.
+        toggle(cx, y, cw, () -> "Fullbright: " + Fullbright.mode().label,
+            () -> Fullbright.cycle());
+        y += 28;
+        toggle(cx, y, half, () -> "Strength: " + c.fullbrightStrength + "%", () -> {
+            c.fullbrightStrength = c.fullbrightStrength >= 100 ? 25 : c.fullbrightStrength + 25;
+            c.save();
+        });
+        addRenderableWidget(new OrphixButton(cx + half + 6, y, half, 24, "Reset",
+            () -> {
+                c.fullbrightMode = "OFF";
+                c.fullbrightStrength = 100;
+                c.save();
+                Fullbright.reset();
+                rebuild();
+            }).hint("defaults"));
+
+        y += 28;
         toggle(cx, y, cw, () -> "ORPHIX main menu: " + onOff(c.customMainMenu), () -> c.customMainMenu = !c.customMainMenu);
         y += 28;
         toggle(cx, y, cw, () -> "Menu background: " + (c.customMenuBackground ? "ORPHIX landscape" : "Minecraft panorama"),

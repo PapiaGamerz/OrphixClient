@@ -25,6 +25,7 @@ public class OrphixClient implements ClientModInitializer {
     private static final KeyMapping.Category CATEGORY =
         KeyMapping.Category.register(Identifier.fromNamespaceAndPath("orphix", "orphix"));
     private static KeyMapping zoomKey, settingsKey, voiceMuteKey, voiceSettingsKey, pushToTalkKey;
+    private static KeyMapping fullbrightKey;
     private static KeyMapping emoteMenuKey;
     private static boolean zoomWasDown;
 
@@ -41,6 +42,10 @@ public class OrphixClient implements ClientModInitializer {
         // B is push-to-talk, so the emote wheel moved to G; both stay rebindable in Controls.
         emoteMenuKey = KeyBindingHelper.registerKeyBinding(
             new KeyMapping("key.orphix.emotes", InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_G, CATEGORY));
+        // Fullbright, on a key that is free in vanilla and next to the other ORPHIX bindings.
+        fullbrightKey = KeyBindingHelper.registerKeyBinding(
+            new KeyMapping("key.orphix.fullbright", InputConstants.Type.KEYSYM,
+                org.lwjgl.glfw.GLFW.GLFW_KEY_N, CATEGORY));
         voiceMuteKey = KeyBindingHelper.registerKeyBinding(
             new KeyMapping("key.orphix.voice_mute", InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_M, CATEGORY));
         pushToTalkKey = KeyBindingHelper.registerKeyBinding(
@@ -57,6 +62,14 @@ public class OrphixClient implements ClientModInitializer {
                 if (mc.screen == null) mc.setScreen(new OrphixSettingsScreen(null));
             while (emoteMenuKey.consumeClick())
                 if (mc.screen == null) mc.setScreen(new com.orphix.client.screen.EmoteWheelScreen(null));
+            // Steps Off -> Auto at night -> Always on, and says which it landed on, so the
+            // key is usable without opening settings to see what it did.
+            while (fullbrightKey.consumeClick()) {
+                var mode = com.orphix.client.module.Fullbright.cycle();
+                if (mc.player != null) mc.player.displayClientMessage(
+                    net.minecraft.network.chat.Component.literal("ORPHIX Fullbright: " + mode.label), true);
+            }
+
             while (voiceMuteKey.consumeClick()) {
                 VoiceManager vm = VoiceManager.instance();
                 if (vm != null && vm.isConnected()) vm.toggleMute();
