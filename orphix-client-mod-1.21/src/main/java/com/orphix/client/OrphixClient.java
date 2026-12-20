@@ -24,7 +24,7 @@ public class OrphixClient implements ClientModInitializer {
     public static final Logger LOG = LoggerFactory.getLogger("ORPHIX");
     private static final KeyMapping.Category CATEGORY =
         KeyMapping.Category.register(Identifier.fromNamespaceAndPath("orphix", "orphix"));
-    private static KeyMapping zoomKey, settingsKey, voiceMuteKey;
+    private static KeyMapping zoomKey, settingsKey, voiceMuteKey, voiceSettingsKey, pushToTalkKey;
     private static KeyMapping emoteMenuKey;
     private static boolean zoomWasDown;
 
@@ -38,10 +38,16 @@ public class OrphixClient implements ClientModInitializer {
             new KeyMapping("key.orphix.zoom", InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_C, CATEGORY));
         settingsKey = KeyBindingHelper.registerKeyBinding(
             new KeyMapping("key.orphix.settings", InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_O, CATEGORY));
+        // B is push-to-talk, so the emote wheel moved to G; both stay rebindable in Controls.
         emoteMenuKey = KeyBindingHelper.registerKeyBinding(
-            new KeyMapping("key.orphix.emotes", InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_B, CATEGORY));
+            new KeyMapping("key.orphix.emotes", InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_G, CATEGORY));
         voiceMuteKey = KeyBindingHelper.registerKeyBinding(
             new KeyMapping("key.orphix.voice_mute", InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_M, CATEGORY));
+        pushToTalkKey = KeyBindingHelper.registerKeyBinding(
+            new KeyMapping("key.orphix.push_to_talk", InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_B, CATEGORY));
+        // Shift is read live, so this binding is the plain V of "Shift + V".
+        voiceSettingsKey = KeyBindingHelper.registerKeyBinding(
+            new KeyMapping("key.orphix.voice_settings", InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_V, CATEGORY));
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             boolean down = zoomKey.isDown();
@@ -55,6 +61,19 @@ public class OrphixClient implements ClientModInitializer {
                 VoiceManager vm = VoiceManager.instance();
                 if (vm != null && vm.isConnected()) vm.toggleMute();
             }
+
+            // Shift + V opens voice settings. V alone is left to the player's other bindings.
+            while (voiceSettingsKey.consumeClick()) {
+                if (mc.screen != null) continue;
+                var win = mc.getWindow();
+                boolean shift =
+                    InputConstants.isKeyDown(win, org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_SHIFT)
+                    || InputConstants.isKeyDown(win, org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_SHIFT);
+                if (shift) mc.setScreen(new com.orphix.client.voice.VoiceSettingsScreen(null));
+            }
+
+            // Push to talk: the microphone only transmits while the key is held.
+            VoiceManager.setPushToTalkDown(pushToTalkKey.isDown() && mc.screen == null);
         });
 
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("orphix", "hud"), new OrphixHud());
@@ -74,6 +93,10 @@ public class OrphixClient implements ClientModInitializer {
 
     public static String zoomKeyName() { return zoomKey == null ? "C" : zoomKey.getTranslatedKeyMessage().getString(); }
     public static String settingsKeyName() { return settingsKey == null ? "RSHIFT" : settingsKey.getTranslatedKeyMessage().getString(); }
+    public static String pushToTalkKeyName() { return pushToTalkKey == null ? "B" : pushToTalkKey.getTranslatedKeyMessage().getString(); }
+    public static String voiceSettingsKeyName() {
+        return "Shift + " + (voiceSettingsKey == null ? "V" : voiceSettingsKey.getTranslatedKeyMessage().getString());
+    }
 
     private static String modVersion(String id) {
         return FabricLoader.getInstance().getModContainer(id)

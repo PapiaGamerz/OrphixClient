@@ -60,10 +60,43 @@ public class LaunchManager {
             String type = v.get("type").getAsString();
             String url  = v.get("url").getAsString();
             if (releasesOnly && !type.equals("release")) continue;
+            if (!isSupported(id)) continue;
             list.add(new VersionEntry(id, type, url));
             if (list.size() >= 80) break;
         }
         return list;
+    }
+
+    /**
+     * True for a Minecraft version ORPHIX actually supports: 1.20 and newer.
+     *
+     * <p>ORPHIX Client is built against modern rendering and mod APIs, so offering 1.16 or
+     * 1.7.10 in the list would be offering something that cannot work. The upper end is open:
+     * Mojang's manifest is read live, so a new release inside the supported range appears on
+     * its own without a launcher update.
+     *
+     * <p>Mojang changed the numbering after 1.21 - the releases after it are 26.1, 26.2 and
+     * so on - so anything that is not a 1.x release is treated as newer than 1.21.
+     */
+    public static boolean isSupported(String id) {
+        if (id == null || id.isBlank()) return false;
+        // Pre-releases and release candidates carry the next version's number, so a plain
+        // numeric check would let "1.21.2-pre1" through as a stable release.
+        if (id.contains("-") || id.contains(" ") || id.contains("w")) return false;
+        String[] parts = id.split("\\.");
+        int major;
+        try {
+            major = Integer.parseInt(parts[0]);
+        } catch (NumberFormatException e) {
+            return false;   // not a plain release number
+        }
+        if (major != 1) return major >= 26;      // the 26.x line and anything after it
+        if (parts.length < 2) return false;
+        try {
+            return Integer.parseInt(parts[1]) >= 20;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     public List<FabricEntry> fetchFabricLoaders(String mcVersion) {
@@ -118,6 +151,11 @@ public class LaunchManager {
         Files.createDirectories(assetsDir);
         Files.createDirectories(libsDir);
 
+        // 0. Fail fast on a full disk. Minecraft needs room for the client jar, libraries,
+        // assets and a Java runtime; without this check the download simply stalls and the
+        // launcher sits on "Preparing..." with no explanation.
+        requireDiskSpace(root);
+
         // 1. Fetch version JSON
         cb.update("download", "Fetching version info...", 5);
         tracker.phase("Preparing", "Version info");
@@ -135,7 +173,7 @@ public class LaunchManager {
         int requiredJava = versionJson.has("javaVersion")
             ? versionJson.getAsJsonObject("javaVersion").get("majorVersion").getAsInt() : 8;
         tracker.phase("Preparing", "Java " + requiredJava);
-        String javaPath = pickJava(profile, settings, requiredJava, cb);
+        String javaPath = pickJava(profile, settings, requiredJava, cb, tracker);
 
         // 1b. Asset index (small file) + work out how many bytes we still need
         tracker.phase("Preparing", "Checking files");
@@ -407,6 +445,22 @@ public class LaunchManager {
         if (profile.isMods() && profile.getFabricLoader() != null)
             cmd.add("-Dfabric.modsFolder=" + pm.modsDir(profile.getName()).toAbsolutePath());
 
+        // Ely.by sessions are verified by Ely.by, not Mojang, so the game has to run with the
+        // authlib-injector agent: without it an online server rejects the login. The agent is
+        // added only for an Ely.by account, and a failure here is not fatal - the game still
+        // starts, it just cannot join online servers, which is what the log line explains.
+        if (settings.isElyByLoggedIn()) {
+            try {
+                String agent = AuthlibInjector.jvmArg(AuthlibInjector.ensure());
+                if (agent != null) cmd.add(agent);
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+            } catch (Exception e) {
+                System.out.println("[ORPHIX] authlib-injector could not be prepared, so this "
+                    + "Ely.by session will not be accepted by online servers: " + e.getMessage());
+            }
+        }
+
         // Extra JVM args: launcher-wide first, then the profile's own
         for (String extra : new String[]{settings.getJvmArgs(), profile.getJvmArgs()}) {
             if (extra == null || extra.isBlank()) continue;
@@ -433,15 +487,20 @@ public class LaunchManager {
         cmd.add("--assetsDir");    cmd.add(assetsDir.toAbsolutePath().toString());
         cmd.add("--assetIndex");   cmd.add(assetIndex);
 
-        // Auth
-        String token = settings.isMicrosoftLoggedIn()
-            ? settings.getAccessToken() : "0";
-        String userUuid = settings.isMicrosoftLoggedIn() && settings.getUuid() != null
-            && !settings.getUuid().isBlank()
+        // Auth. An authenticated account - Microsoft or Ely.by - passes its real token and
+        // UUID; only a genuinely offline account falls back to a derived UUID and a dummy
+        // token, so a name typed into the offline box can never look like a signed-in account.
+        boolean authed = settings.isAuthenticated();
+        String token = authed ? settings.getAccessToken() : "0";
+        String userUuid = authed && settings.getUuid() != null && !settings.getUuid().isBlank()
             ? settings.getUuid() : offlineUuid(settings.getUsername());
         cmd.add("--accessToken"); cmd.add(token);
         cmd.add("--uuid");        cmd.add(userUuid);
-        cmd.add("--userType");    cmd.add(settings.isMicrosoftLoggedIn() ? "msa" : "legacy");
+        // "msa" is Microsoft's own account type; Ely.by speaks Yggdrasil, which the game calls
+        // "mojang" and treats as a verifiable session once authlib-injector has redirected it.
+        cmd.add("--userType");
+        cmd.add(settings.isMicrosoftLoggedIn() ? "msa"
+            : settings.isElyByLoggedIn() ? "mojang" : "legacy");
 
         // 1.7.10 – 1.12 refuse to start without this argument
         if (versionJson.has("minecraftArguments")
@@ -467,7 +526,7 @@ public class LaunchManager {
      * required major version is used (downloaded once if missing).
      */
     private String pickJava(Profile profile, Settings settings, int required,
-                            StatusCallback cb) throws Exception {
+                            StatusCallback cb, Tracker tracker) throws Exception {
         String custom = profile.getJavaPath() != null && !profile.getJavaPath().isBlank()
             ? profile.getJavaPath() : settings.getJavaPath();
         if (custom != null && !custom.isBlank()) {
@@ -476,9 +535,30 @@ public class LaunchManager {
             cb.update("download", "Custom Java " + (v == 0 ? "is not valid" : v + " cannot run this version")
                 + " — using Java " + required, 5);
         }
+        // The Java runtime is a ~180 MB download. JavaManager reports its real percentage in
+        // the message, so map it onto the first slice of the bar instead of pinning it at 5:
+        // pinning it was why the launcher sat on "Preparing... 0%" for minutes on end.
         return new JavaManager(pm.getRuntimeDir())
-            .ensureJava(required, msg -> cb.update("download", msg, 5));
+            .ensureJava(required, msg -> {
+                tracker.phase("Preparing", msg);
+                cb.update("download", msg, javaStagePercent(msg));
+            });
     }
+
+    /** Java-runtime messages occupy 2–15% of the overall bar; everything else follows after. */
+    private static int javaStagePercent(String msg) {
+        java.util.regex.Matcher m = JAVA_PERCENT.matcher(msg == null ? "" : msg);
+        if (!m.find()) return 5;
+        try {
+            int pct = Integer.parseInt(m.group(1));
+            return 2 + Math.round(pct * 0.13f);
+        } catch (NumberFormatException e) {
+            return 5;
+        }
+    }
+
+    private static final java.util.regex.Pattern JAVA_PERCENT =
+        java.util.regex.Pattern.compile("(\\d{1,3})%");
 
     /** The natives classifier download of a legacy (pre-1.19) library for this OS, or null. */
     private JsonObject nativesOf(JsonObject lib) {
@@ -528,6 +608,35 @@ public class LaunchManager {
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    /** Bytes we insist on having free before starting a download. */
+    private static final long MIN_FREE_BYTES = 2L * 1024 * 1024 * 1024;
+
+    /**
+     * Checks the drive that actually holds the game data, and the one holding the JVM's
+     * temp directory — a full temp drive makes java.exe itself hang on startup.
+     */
+    private static void requireDiskSpace(Path root) throws IOException {
+        checkFree(root, "the ORPHIX game folder (" + root + ")");
+        Path tmp = Path.of(System.getProperty("java.io.tmpdir", "."));
+        checkFree(tmp, "the Windows temp folder (" + tmp + ")");
+    }
+
+    private static void checkFree(Path path, String what) throws IOException {
+        try {
+            Path probe = path;
+            while (probe != null && !Files.exists(probe)) probe = probe.getParent();
+            if (probe == null) return;
+            long free = Files.getFileStore(probe).getUsableSpace();
+            if (free < MIN_FREE_BYTES)
+                throw new IOException(String.format(
+                    "Not enough disk space: %s has only %d MB free, and Minecraft needs at least %d GB. "
+                        + "Free some space, or point the game folder at another drive in Settings.",
+                    what, free / (1024 * 1024), MIN_FREE_BYTES / (1024 * 1024 * 1024)));
+        } catch (java.nio.file.FileSystemException e) {
+            // cannot read the file store: let the launch continue rather than block it
+        }
+    }
 
     private String getVersionUrl(String versionId) throws IOException {
         JsonObject manifest = HttpUtil.fetchJson(VERSION_MANIFEST).getAsJsonObject();

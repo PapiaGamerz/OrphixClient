@@ -1,5 +1,9 @@
 {
   "key.orphix.zoom": "Zoom",
   "key.orphix.settings": "Open ORPHIX Settings",
-  "key.category.orphix.orphix": "ORPHIX Client"
+  "key.category.orphix.orphix": "ORPHIX Client",
+  "key.orphix.emotes": "Emote Wheel",
+  "key.orphix.voice_mute": "Mute Voice Chat",
+  "key.orphix.push_to_talk": "Push to Talk",
+  "key.orphix.voice_settings": "Voice Settings (hold Shift)"
 }

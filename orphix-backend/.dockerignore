@@ -1,0 +1,6 @@
+# Never let a secret or a local build reach the image.
+.env
+.env.*
+target/
+*.db
+*.db-journal

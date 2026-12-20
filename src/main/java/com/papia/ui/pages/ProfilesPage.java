@@ -37,9 +37,14 @@ public class ProfilesPage extends BasePage {
         ORPHIX  ("orphix",   "ORPHIX",   "Performance Pack",
                  "ORPHIX Client with Sodium, Lithium, FerriteCore, ImmediatelyFast and EntityCulling for maximum FPS.",
                  "#7c3aed", true,  true),
-        VANILLA ("vanilla",  "Vanilla",  "Official game",
-                 "The official Minecraft experience, no mods.",
-                 "#4caf50", true,  false),
+        // Disabled as a choice on purpose: ORPHIX does not offer a standalone Vanilla
+        // launch. The entry stays so existing vanilla profiles still resolve, and the
+        // underlying Minecraft metadata, libraries and assets are untouched — Fabric
+        // needs that base installation.
+        VANILLA ("vanilla",  "Vanilla",  "Not offered in ORPHIX",
+                 "ORPHIX launches through Fabric. The base Minecraft files stay installed "
+                 + "because Fabric needs them, but plain Vanilla is not a launch option here.",
+                 "#4caf50", false, false),
         FABRIC  ("fabric",   "Fabric",   "Mod loader",
                  "Fabric with ORPHIX Client, Sodium and Lithium. Add more mods from Explore.",
                  "#d4a574", true,  true),
@@ -72,10 +77,27 @@ public class ProfilesPage extends BasePage {
     private static final String[][] FABRIC_PACK = {
         {"sodium", "Sodium"}, {"lithium", "Lithium"}
     };
-    /** ORPHIX Performance Pack: the full low-end set (each checked for the version on Modrinth). */
+    /**
+     * ORPHIX Performance Pack: the full low-end set.
+     *
+     * <p>Each entry is looked up on Modrinth for the profile's own Minecraft version and is
+     * skipped when it has no release, so adding one here can never break a profile on a version
+     * the mod does not support. The order matters only in that Sodium comes first: the rest are
+     * chosen to complement it rather than overlap with it.
+     */
     private static final String[][] ORPHIX_PACK = {
-        {"sodium", "Sodium"}, {"lithium", "Lithium"}, {"ferrite-core", "FerriteCore"},
-        {"immediatelyfast", "ImmediatelyFast"}, {"entityculling", "EntityCulling"}
+        {"sodium", "Sodium"},                       // the renderer rewrite: the biggest single win
+        {"lithium", "Lithium"},                     // server-side tick and AI optimisation
+        {"ferrite-core", "FerriteCore"},            // cuts memory use, which matters most on 4 GB
+        {"immediatelyfast", "ImmediatelyFast"},     // batches the HUD and text draw calls
+        {"entityculling", "EntityCulling"},         // skips entities the player cannot see
+        {"modernfix", "ModernFix"},                 // faster start-up and lower idle memory
+        {"dynamic-fps", "Dynamic FPS"},             // drops frame rate when the window is inactive
+        {"c2me-fabric", "C2ME"},                    // parallel chunk loading, smoother exploring
+        {"noisium", "Noisium"},                     // faster world generation
+        {"moreculling", "More Culling"},            // culls hidden block faces
+        {"cull-less-leaves", "Cull Less Leaves"},   // cheaper leaves without the fast-graphics look
+        {"fastquit", "FastQuit"}                    // returns to the menu without a save stall
     };
 
     /** sky top, sky bottom, grass, dirt */

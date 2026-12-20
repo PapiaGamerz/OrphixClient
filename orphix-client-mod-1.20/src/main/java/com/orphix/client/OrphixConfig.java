@@ -30,6 +30,10 @@ public final class OrphixConfig {
     public boolean hudEnabled = true;
     public boolean hudWatermark = true;
     public boolean showBadge = true;
+    /** Hearts above other players' heads, under the name. */
+    public boolean playerHearts = false;
+    /** Draw "18 / 20" after the heart row. */
+    public boolean playerHeartsNumber = false;
     public boolean showOwnNameplate = true;
     public boolean showCape = true;
     public boolean hudFps = true;

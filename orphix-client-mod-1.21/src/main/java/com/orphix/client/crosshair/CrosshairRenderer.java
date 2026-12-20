@@ -29,18 +29,26 @@ public final class CrosshairRenderer {
 
         Matrix3x2fStack pose = g.pose();
         pose.pushMatrix();
-        pose.translate(cx, cy);
-        float k = s.scale * extraScale / SS;
-        pose.scale(k, k);
+        try {
+            pose.translate(cx, cy);
+            float k = s.scale * extraScale / SS;
+            pose.scale(k, k);
 
-        if (s.outline) {
-            int oa = Math.round(alpha * 0.85f);
-            int outline = (oa << 24) | (s.outlineColor & 0xFFFFFF);
-            shape(g, s, spread, s.outlineThickness * SS, outline);
+            if (s.outline) {
+                int oa = Math.round(alpha * 0.85f);
+                int outline = (oa << 24) | (s.outlineColor & 0xFFFFFF);
+                // An outline frames the stroke, so it may never grow past the stroke's own width:
+                // unbounded it doubled or tripled the crosshair's apparent size, and raising
+                // "Outline width" read as the whole crosshair suddenly getting bigger.
+                float border = Math.min(s.outlineThickness, Math.max(0.5f, s.thickness));
+                shape(g, s, spread, border * SS, outline);
+            }
+            shape(g, s, spread, 0f, main);
+        } finally {
+            // Always pop: a half-drawn crosshair is better than every later HUD draw inheriting
+            // this scale for the rest of the frame.
+            pose.popMatrix();
         }
-        shape(g, s, spread, 0f, main);
-
-        pose.popMatrix();
     }
 
     // ── shapes ────────────────────────────────────────────────────────────
@@ -158,12 +166,43 @@ public final class CrosshairRenderer {
 
     // ── dynamic spread ────────────────────────────────────────────────────
 
-    /** Extra gap, in GUI pixels, while the attack cooldown refills and while the player is moving. */
+    /** Hard ceiling on the dynamic gap, in GUI pixels, whatever the player is doing. */
+    private static final float MAX_SPREAD = 4f;
+
+    private static float shownSpread;
+    private static long lastSpreadNanos;
+
+    /**
+     * Extra gap, in GUI pixels, while the attack cooldown refills and while the player is moving.
+     *
+     * <p>The value is capped against the crosshair's own size and eased towards its target, so a
+     * click or a jump widens the crosshair smoothly by a fraction of itself instead of snapping
+     * it open by more than its own width — which is what made a dynamic crosshair look as though
+     * it had suddenly blown up and stopped responding to the size setting.
+     */
     public static float spreadFor(net.minecraft.client.player.LocalPlayer player, CrosshairSettings s) {
-        if (!s.dynamic || player == null) return 0f;
-        float spread = (1f - player.getAttackStrengthScale(0f)) * 4f;
-        if (player.isSprinting()) spread += 1.5f;
-        if (!player.onGround()) spread += 1.5f;
-        return spread;
+        if (!s.dynamic || player == null) {
+            shownSpread = 0f;
+            lastSpreadNanos = 0L;
+            return 0f;
+        }
+
+        float cooldown = 1f - Math.max(0f, Math.min(1f, player.getAttackStrengthScale(0f)));
+        float t = cooldown * 0.7f;
+        if (player.isSprinting()) t += 0.2f;
+        if (!player.onGround()) t += 0.2f;
+        t = Math.max(0f, Math.min(1f, t));
+
+        // never more than three quarters of the crosshair's own arm length, and never past MAX_SPREAD
+        float target = t * Math.min(MAX_SPREAD, s.size * 0.75f);
+
+        long now = System.nanoTime();
+        float dt = lastSpreadNanos == 0L ? 1f / 60f
+            : Math.max(0f, Math.min(0.25f, (now - lastSpreadNanos) / 1_000_000_000f));
+        lastSpreadNanos = now;
+
+        shownSpread += (target - shownSpread) * (1f - (float) Math.exp(-dt * 14f));
+        if (Math.abs(target - shownSpread) < 0.01f) shownSpread = target;
+        return shownSpread;
     }
 }

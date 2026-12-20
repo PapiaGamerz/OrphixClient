@@ -126,6 +126,11 @@ public class OrphixSettingsScreen extends Screen {
         y += 24;
         toggle(cx, y, cw, () -> "ORPHIX badge before names: " + onOff(c.showBadge), () -> c.showBadge = !c.showBadge);
         y += 24;
+        int halfW = (cw - 6) / 2;
+        toggle(cx, y, halfW, () -> "Player Hearts: " + onOff(c.playerHearts), () -> c.playerHearts = !c.playerHearts);
+        toggle(cx + halfW + 6, y, halfW, () -> "Heart Numbers: " + onOff(c.playerHeartsNumber),
+            () -> c.playerHeartsNumber = !c.playerHeartsNumber);
+        y += 24;
         toggle(cx, y, cw, () -> "Show ORPHIX capes: " + onOff(c.showCape), () -> c.showCape = !c.showCape);
         y += 24;
         toggle(cx, y, cw, () -> "Gamertag in HUD: " + onOff(c.hudWatermark), () -> c.hudWatermark = !c.hudWatermark);

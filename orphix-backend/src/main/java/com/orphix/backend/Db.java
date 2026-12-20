@@ -18,6 +18,16 @@ public final class Db implements AutoCloseable {
     private final Connection c;
 
     public Db(String path) throws SQLException {
+        // SQLite will not create the directory it is asked to put the file in, and a fresh
+        // host has no /var/lib/orphix yet, so the first start would die on a path that the
+        // operator did create in the config. Make it rather than fail on it.
+        try {
+            java.nio.file.Path parent = java.nio.file.Path.of(path).toAbsolutePath().getParent();
+            if (parent != null) java.nio.file.Files.createDirectories(parent);
+        } catch (Exception e) {
+            throw new SQLException("Could not create the directory for the database at " + path
+                + ": " + e.getMessage(), e);
+        }
         c = DriverManager.getConnection("jdbc:sqlite:" + path);
         try (Statement s = c.createStatement()) {
             s.execute("PRAGMA journal_mode=WAL");

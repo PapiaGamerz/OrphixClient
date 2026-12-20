@@ -6,7 +6,7 @@
 
     <groupId>com.papia</groupId>
     <artifactId>orphix-client</artifactId>
-    <version>3.0.17</version>
+    <version>3.0.20</version>
     <packaging>jar</packaging>
 
     <name>ORPHIX Launcher</name>

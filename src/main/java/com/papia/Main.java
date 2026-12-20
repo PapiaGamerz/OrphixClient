@@ -14,6 +14,12 @@ import javafx.stage.Stage;
 public class Main {
 
     public static void main(String[] args) {
+        // A browser sign-in comes back as an orphix:// link, and Windows answers that by
+        // starting this program again. If a launcher is already running, hand the link to it
+        // and stop here rather than opening a second window on top of the first.
+        String link = com.papia.util.DeepLink.findIn(args);
+        if (link != null && com.papia.util.DeepLink.forwardToRunningInstance(link)) return;
+
         Application.launch(App.class, args);
     }
 
@@ -37,6 +43,15 @@ public class Main {
                 new com.papia.install.InstallWizard(primaryStage).show();
                 return;
             }
+
+            // Make sure Windows knows how to send an orphix:// link here, and start listening
+            // for links a second instance forwards. Both are best effort: a failure costs the
+            // browser hand-off, not the launcher.
+            com.papia.util.DeepLink.registerProtocol();
+            String startupLink = com.papia.util.DeepLink.findIn(
+                getParameters().getRaw().toArray(new String[0]));
+            if (startupLink != null) com.papia.util.DeepLink.setPendingLink(startupLink);
+            com.papia.util.DeepLink.startListener(com.papia.util.DeepLink::deliver);
 
             // Discord RPC is started later from MainWindow (after the UI is visible)
             SplashScreen splash = new SplashScreen(primaryStage);
@@ -69,6 +84,7 @@ public class Main {
 
         @Override
         public void stop() {
+            com.papia.util.DeepLink.stopListener();
             DiscordRPC.shutdown();   // clear presence on exit
         }
     }

@@ -140,6 +140,8 @@ public class ConsolePage extends BasePage {
 
         content.getChildren().addAll(header, filterBar, logScroll, statusBar);
         root = content;
+        // Keep lines collected before this page was first opened.
+        refreshLog();
         return root;
     }
 
@@ -149,7 +151,7 @@ public class ConsolePage extends BasePage {
         LogEntry entry = new LogEntry(line, level, cat, System.currentTimeMillis());
         allEntries.add(entry);
 
-        if (matchesFilter(entry)) {
+        if (logFlow != null && matchesFilter(entry)) {
             addLogText(entry);
         }
         updateLineCount();
@@ -159,11 +161,12 @@ public class ConsolePage extends BasePage {
 
     private void clearAll() {
         allEntries.clear();
-        logFlow.getChildren().clear();
+        if (logFlow != null) logFlow.getChildren().clear();
         updateLineCount();
     }
 
     private void refreshLog() {
+        if (logFlow == null) return;
         logFlow.getChildren().clear();
         for (LogEntry e : allEntries) {
             if (matchesFilter(e)) addLogText(e);
@@ -195,7 +198,7 @@ public class ConsolePage extends BasePage {
     }
 
     private void updateLineCount() {
-        long shown = logFlow.getChildren().size() / 2;
+        long shown = logFlow == null ? 0 : logFlow.getChildren().size() / 2;
         if (lineCountLabel != null)
             lineCountLabel.setText(allEntries.size() + " lines (" + shown + " shown)");
     }

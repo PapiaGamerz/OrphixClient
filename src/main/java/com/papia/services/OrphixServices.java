@@ -36,6 +36,9 @@ public class OrphixServices {
 
     public record Friends(List<Friend> friends, List<Friend> incoming, List<Friend> outgoing) {}
 
+    /** One message in a conversation. {@code mine} is true when this launcher's user sent it. */
+    public record Message(String id, String fromId, String text, long at, boolean mine) {}
+
     public record LinkStart(String linkId, String url) {}
 
     public static final class ServiceException extends IOException {
@@ -125,6 +128,7 @@ public class OrphixServices {
                 c.get("owned").getAsBoolean(), absolute(str(c, "textureUrl"))));
         }
         JsonObject mc = o.has("minecraft") && o.get("minecraft").isJsonObject() ? o.getAsJsonObject("minecraft") : null;
+        cachedDiscordId = str(d, "id");
         return new Me(str(d, "id"), str(d, "username"), str(d, "avatarUrl"), o.get("member").getAsBoolean(),
             str(o, "inviteUrl"), capes, str(o, "equipped"),
             mc == null ? null : str(mc, "name"), mc != null && mc.get("verified").getAsBoolean());
@@ -184,11 +188,59 @@ public class OrphixServices {
 
     // ── friends ───────────────────────────────────────────────────────────
 
+    /**
+     * Tells the backend which Minecraft profile this account plays as, so the in-game mod can
+     * look a cape up by the id the game actually uses. Without it a claimed cape is owned on
+     * the account but invisible to everyone in the world, including its owner.
+     */
+    public void setMinecraftIdentity(String uuid, String name) throws IOException {
+        if (uuid == null || uuid.isBlank()) return;
+        JsonObject b = new JsonObject();
+        b.addProperty("uuid", uuid);
+        if (name != null && !name.isBlank()) b.addProperty("name", name);
+        call("POST", "/v1/me/minecraft", b, true);
+    }
+
     public Friends friends() throws IOException {
         JsonObject o = call("GET", "/v1/friends", null, true).getAsJsonObject();
         return new Friends(friendList(o.getAsJsonArray("friends")),
             friendList(o.getAsJsonArray("incoming")), friendList(o.getAsJsonArray("outgoing")));
     }
+
+    /**
+     * The conversation with one friend.
+     *
+     * @param since only messages newer than this timestamp, or 0 for the whole conversation
+     */
+    public List<Message> messages(String friendId, long since) throws IOException {
+        String path = "/v1/messages?with=" + java.net.URLEncoder.encode(friendId,
+            java.nio.charset.StandardCharsets.UTF_8) + (since > 0 ? "&since=" + since : "");
+        JsonObject o = call("GET", path, null, true).getAsJsonObject();
+        List<Message> out = new ArrayList<>();
+        if (!o.has("messages") || !o.get("messages").isJsonArray()) return out;
+        String meId = cachedDiscordId;
+        for (JsonElement e : o.getAsJsonArray("messages")) {
+            JsonObject m = e.getAsJsonObject();
+            String from = str(m, "fromId") != null ? str(m, "fromId") : str(m, "from");
+            out.add(new Message(str(m, "id"), from, str(m, "text"),
+                m.has("at") ? m.get("at").getAsLong() : 0L,
+                meId != null && meId.equals(from)));
+        }
+        return out;
+    }
+
+    public Message sendMessage(String friendId, String text) throws IOException {
+        JsonObject b = new JsonObject();
+        b.addProperty("to", friendId);
+        b.addProperty("text", text);
+        JsonObject o = call("POST", "/v1/messages", b, true).getAsJsonObject();
+        JsonObject m = o.getAsJsonObject("message");
+        return new Message(str(m, "id"), str(m, "from"), str(m, "text"),
+            m.has("at") ? m.get("at").getAsLong() : System.currentTimeMillis(), true);
+    }
+
+    /** The signed-in user's own Discord id, so a message can be shown as theirs. */
+    private volatile String cachedDiscordId;
 
     public void requestFriend(String username) throws IOException {
         JsonObject b = new JsonObject();
@@ -295,10 +347,32 @@ public class OrphixServices {
         }
         if (r.statusCode() >= 400) {
             String msg = json.isJsonObject() && json.getAsJsonObject().has("error")
-                ? json.getAsJsonObject().get("error").getAsString() : "ORPHIX services error (HTTP " + r.statusCode() + ")";
+                ? json.getAsJsonObject().get("error").getAsString() : null;
+            if (msg == null) msg = describe(r.statusCode(), path);
             throw new ServiceException(r.statusCode(), msg);
         }
         return json;
+    }
+
+    /**
+     * Turns a bare status code into something the player can act on.
+     *
+     * <p>404 is the one worth spelling out: it means the host answered but has no ORPHIX API on
+     * it, which is what a launcher pointed at a domain serving only the website sees. "HTTP 404"
+     * on its own reads like a bug in the launcher, when the fix is on the server.
+     */
+    private String describe(int status, String path) {
+        String host = baseUrl();
+        return switch (status) {
+            case 404 -> "The ORPHIX backend is not running at " + host + " (no " + path
+                + " there). Only the website is being served, so Discord linking, capes and "
+                + "friends cannot work until the backend is deployed.";
+            case 403 -> "ORPHIX services refused that request. Your account may not have access.";
+            case 429 -> "Too many requests to ORPHIX services. Wait a moment and try again.";
+            case 500, 502, 503, 504 -> "ORPHIX services are having trouble right now (HTTP "
+                + status + "). Try again shortly.";
+            default -> "ORPHIX services error (HTTP " + status + ")";
+        };
     }
 
     private String absolute(String url) {

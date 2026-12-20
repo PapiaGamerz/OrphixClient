@@ -129,9 +129,20 @@ public final class TrayManager {
             } catch (Exception ignored) {}
             p.destroyForcibly();
         }
-        removeTray();
-        DiscordRPC.shutdown();
-        Platform.exit();
+        // A last resort. Everything below is meant to be quick, but tray removal, the Discord
+        // RPC socket and JavaFX teardown all talk to the outside world, and the user has
+        // already said they want the launcher gone. If any of it stalls, the process ends
+        // anyway rather than leaving a window that will not close.
+        Thread failsafe = new Thread(() -> {
+            try { Thread.sleep(4000); } catch (InterruptedException ignored) { return; }
+            Runtime.getRuntime().halt(0);
+        }, "orphix-exit-failsafe");
+        failsafe.setDaemon(true);
+        failsafe.start();
+
+        try { removeTray(); } catch (Throwable ignored) {}
+        try { DiscordRPC.shutdown(); } catch (Throwable ignored) {}
+        try { Platform.exit(); } catch (Throwable ignored) {}
         System.exit(0);
     }
 

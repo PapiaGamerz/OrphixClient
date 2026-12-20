@@ -141,4 +141,16 @@ public void setGameDataDir(String v)    { this.gameDataDir = v; }
             && accessToken != null && !accessToken.isBlank()
             && System.currentTimeMillis() < tokenExpiry;
     }
+
+    public boolean isElyByLoggedIn() {
+        return "elyby".equals(authType)
+            && accessToken != null && !accessToken.isBlank()
+            && System.currentTimeMillis() < tokenExpiry;
+    }
+
+    /**
+     * True when the active account carries a session a server can verify, whichever provider
+     * issued it. Offline accounts are never authenticated, however the name is spelled.
+     */
+    public boolean isAuthenticated() { return isMicrosoftLoggedIn() || isElyByLoggedIn(); }
 }

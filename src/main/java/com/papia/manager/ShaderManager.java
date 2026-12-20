@@ -1,5 +1,6 @@
 package com.papia.manager;
 
+import com.google.gson.JsonObject;
 import com.papia.model.Profile;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -7,11 +8,29 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.zip.ZipFile;
 
-/** Profile-scoped Iris shader pack storage and activation. Packs remain ZIP files. */
+/**
+ * Profile-scoped Iris shader pack storage, activation and downloading. Packs remain ZIP files.
+ *
+ * <p>Downloads come from Modrinth, which needs no API key, and are filtered to the profile's own
+ * Minecraft version. A downloaded archive is opened and checked for the {@code shaders} folder
+ * that Iris loads before it is kept, so a zip that is not a shader pack is deleted rather than
+ * left in the folder where it would show up as a broken entry in Iris.
+ */
 public final class ShaderManager {
     private final ProfileManager profiles;
+    private ModrinthClient modrinth;
+    private ContentSearch search;
 
     public ShaderManager(ProfileManager profiles) { this.profiles = profiles; }
+
+    /** Gives this manager the ability to search and download; without it only local packs work. */
+    public ShaderManager withDownloads(ModrinthClient client) {
+        this.modrinth = client;
+        this.search = new ContentSearch(client);
+        return this;
+    }
+
+    public boolean canDownload() { return search != null; }
 
     public Path shaderpacks(Profile profile) throws IOException {
         Path dir = profiles.gameDir(profile.getName()).resolve("shaderpacks");
@@ -79,5 +98,81 @@ public final class ShaderManager {
             throw new IOException("Refusing to remove a file outside this profile's shaderpacks folder.");
         if (file.getFileName().toString().equalsIgnoreCase(active(profile))) select(profile, "");
         Files.deleteIfExists(file);
+    }
+
+    // ── downloading ─────────────────────────────────────────
+
+    /** Searches Modrinth for shader packs that publish a build for this Minecraft version. */
+    public List<ContentSearch.Hit> find(String query, String mcVersion, int limit) throws Exception {
+        if (search == null) throw new IOException("Shader downloading is not available.");
+        return search.search(ContentSearch.Kind.SHADER, query, mcVersion, limit);
+    }
+
+    /**
+     * Downloads a shader pack into the profile's shaderpacks folder.
+     *
+     * @param onProgress receives short status lines; may be null
+     * @return the file name written
+     */
+    public String install(String idOrSlug, Profile profile, java.util.function.Consumer<String> onProgress)
+            throws Exception {
+        if (search == null || modrinth == null)
+            throw new IOException("Shader downloading is not available.");
+
+        String mc = profile.getVersion();
+        JsonObject version = search.bestVersion(idOrSlug, mc, ContentSearch.Kind.SHADER);
+        if (version == null)
+            throw new IOException("That shader pack has no release for Minecraft " + mc
+                + ", so it was not installed.");
+
+        JsonObject file = ModrinthClient.primaryFile(version);
+        if (file == null) throw new IOException("That shader release has no downloadable file.");
+
+        if (onProgress != null) onProgress.accept("Downloading\u2026");
+        Path dir = shaderpacks(profile);
+        String name = modrinth.downloadFile(file, dir);
+        if (name == null) name = file.get("filename").getAsString();
+
+        Path written = dir.resolve(Path.of(name).getFileName().toString());
+        if (!isShaderPack(written)) {
+            Files.deleteIfExists(written);
+            throw new IOException("The downloaded archive is not a shader pack; it was removed.");
+        }
+
+        if (onProgress != null) onProgress.accept("Installed " + written.getFileName());
+        return written.getFileName().toString();
+    }
+
+    /** Downloads the newest build and drops the old file once the new one is verified. */
+    public String update(String idOrSlug, Profile profile, String currentFileName,
+                         java.util.function.Consumer<String> onProgress) throws Exception {
+        String installed = install(idOrSlug, profile, onProgress);
+        if (currentFileName != null && !currentFileName.isBlank()
+                && !currentFileName.equalsIgnoreCase(installed)) {
+            boolean wasActive = currentFileName.equalsIgnoreCase(active(profile));
+            Files.deleteIfExists(shaderpacks(profile).resolve(currentFileName));
+            if (wasActive) select(profile, installed);
+        }
+        return installed;
+    }
+
+    /**
+     * True when the zip really is a shader pack: Iris loads a pack by its {@code shaders}
+     * folder, so an archive without one is not one, whatever it is named.
+     */
+    static boolean isShaderPack(Path zip) {
+        if (!Files.isRegularFile(zip)) return false;
+        try (ZipFile zf = new ZipFile(zip.toFile())) {
+            var entries = zf.entries();
+            while (entries.hasMoreElements()) {
+                String n = entries.nextElement().getName().replace('\\', '/');
+                if (n.equals("shaders/") || n.startsWith("shaders/")) return true;
+                int slash = n.indexOf('/');
+                if (slash > 0 && n.startsWith("shaders/", slash + 1)) return true;
+            }
+            return false;
+        } catch (IOException e) {
+            return false;
+        }
     }
 }

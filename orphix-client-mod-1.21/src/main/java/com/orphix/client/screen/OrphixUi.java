@@ -26,6 +26,45 @@ public final class OrphixUi {
         g.fill(x + 1, y + 1, x + w - 1, y + h - 1, fill);
     }
 
+
+    // ── rounded shapes ────────────────────────────────────────────────────
+
+    /**
+     * How far a rounded corner is inset on a given row.
+     * Uses a circle so the curve reads as a true radius rather than a chamfer.
+     */
+    private static int cornerInset(int row, int radius) {
+        if (row >= radius) return 0;
+        float dy = radius - row - 0.5f;
+        return radius - (int) Math.ceil(Math.sqrt(Math.max(0f, radius * radius - dy * dy)) - 0.001f);
+    }
+
+    /** Filled rectangle with genuinely rounded corners, drawn one span per row. */
+    public static void roundRect(GuiGraphics g, int x, int y, int w, int h, int radius, int argb) {
+        if (w <= 0 || h <= 0) return;
+        radius = Math.max(0, Math.min(radius, Math.min(w, h) / 2));
+        for (int row = 0; row < h; row++) {
+            int inset = cornerInset(Math.min(row, h - 1 - row), radius);
+            g.fill(x + inset, y + row, x + w - inset, y + row + 1, argb);
+        }
+    }
+
+    /** Rounded rectangle with a one-pixel border. */
+    public static void roundPanel(GuiGraphics g, int x, int y, int w, int h, int radius, int fill, int border) {
+        roundRect(g, x, y, w, h, radius, border);
+        roundRect(g, x + 1, y + 1, w - 2, h - 2, Math.max(0, radius - 1), fill);
+    }
+
+    /** Pill: a rounded rectangle whose corners are as round as the height allows. */
+    public static void pill(GuiGraphics g, int x, int y, int w, int h, int fill, int border) {
+        roundPanel(g, x, y, w, h, h / 2, fill, border);
+    }
+
+    /** Circle centred in the given square box. */
+    public static void circle(GuiGraphics g, int x, int y, int size, int fill, int border) {
+        roundPanel(g, x, y, size, size, size / 2, fill, border);
+    }
+
     // ── ORPHIX bolt mark (pixel art, 10x14 cells) ─────────────────────────
 
     private static final String[] UNUSED_BOLT = {

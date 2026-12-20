@@ -129,13 +129,23 @@ public class JavaManager {
         return bin;
     }
 
-    /** Returns major version of given java binary, or 0 on failure. */
+    /**
+     * Returns major version of given java binary, or 0 on failure.
+     *
+     * <p>Bounded by a timeout on purpose: a JVM whose temp directory is full or unwritable can
+     * hang on startup, and an unbounded waitFor() here left the launcher sitting on
+     * "Preparing... 0%" forever with no error and no download ever starting.
+     */
     public static int majorVersion(String javaBin) {
+        Process p = null;
         try {
-            Process p = new ProcessBuilder(javaBin, "-version")
+            p = new ProcessBuilder(javaBin, "-version")
                     .redirectErrorStream(true).start();
             String out = new String(p.getInputStream().readAllBytes());
-            p.waitFor();
+            if (!p.waitFor(20, java.util.concurrent.TimeUnit.SECONDS)) {
+                p.destroyForcibly();
+                return 0;                       // treat an unresponsive JVM as unusable
+            }
             // e.g. 'version "17.0.9"' or 'version "1.8.0_392"'
             var m = java.util.regex.Pattern
                     .compile("version \"(\\d+)(?:\\.(\\d+))?")
@@ -179,7 +189,11 @@ public class JavaManager {
 
     private static void runCommand(String... cmd) throws Exception {
         Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
-        p.waitFor();
+        // Same reasoning as majorVersion: never block the launch thread without a bound.
+        if (!p.waitFor(10, java.util.concurrent.TimeUnit.MINUTES)) {
+            p.destroyForcibly();
+            throw new java.io.IOException("Command timed out: " + String.join(" ", cmd));
+        }
     }
 
     private static void deleteDir(Path dir) throws IOException {

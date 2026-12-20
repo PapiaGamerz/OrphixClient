@@ -31,11 +31,43 @@ public final class VoiceRelay {
     private volatile DatagramSocket socket;
     private volatile boolean running;
 
-    public record Participant(long userId, int tokenHash, String uuid,
-                              InetSocketAddress address, short roomId,
-                              long joinedAt, volatile long lastPacket) {
-        Participant withAddress(InetSocketAddress addr) {
-            return new Participant(userId, tokenHash, uuid, addr, roomId, joinedAt, System.currentTimeMillis());
+    /**
+     * One client in a voice room.
+     *
+     * <p>Deliberately a class rather than a record: the address and the last-packet time change
+     * while the participant sits in a {@link Set}, and a record's value-based equals would make
+     * the set entry unreachable the moment either field changed.
+     */
+    public static final class Participant {
+        final long userId;
+        final int tokenHash;
+        final String uuid;
+        final short roomId;
+        final long joinedAt;
+        volatile InetSocketAddress address;
+        volatile long lastPacket;
+
+        Participant(long userId, int tokenHash, String uuid, InetSocketAddress address,
+                    short roomId, long joinedAt, long lastPacket) {
+            this.userId = userId;
+            this.tokenHash = tokenHash;
+            this.uuid = uuid;
+            this.address = address;
+            this.roomId = roomId;
+            this.joinedAt = joinedAt;
+            this.lastPacket = lastPacket;
+        }
+
+        public long userId() { return userId; }
+        public String uuid() { return uuid; }
+        public short roomId() { return roomId; }
+        public long joinedAt() { return joinedAt; }
+        public InetSocketAddress address() { return address; }
+
+        /** Records that this participant is still sending; called for every packet received. */
+        void touch(InetSocketAddress from) {
+            this.address = from;
+            this.lastPacket = System.currentTimeMillis();
         }
     }
 
@@ -103,17 +135,10 @@ public final class VoiceRelay {
                 Participant sender = tokenIndex.get(tokenHash);
                 if (sender == null || sender.roomId != roomId) continue;
 
-                InetSocketAddress addr = new InetSocketAddress(pkt.getAddress(), pkt.getPort());
-                if (!addr.equals(sender.address)) {
-                    Participant updated = sender.withAddress(addr);
-                    tokenIndex.put(tokenHash, updated);
-                    Set<Participant> room = rooms.get(roomId);
-                    if (room != null) {
-                        room.remove(sender);
-                        room.add(updated);
-                    }
-                    sender = updated;
-                }
+                // Refresh liveness on every packet. Doing this only when the address changed
+                // meant a steady connection never updated lastPacket, so the cleanup loop
+                // dropped players who were still talking after two minutes.
+                sender.touch(new InetSocketAddress(pkt.getAddress(), pkt.getPort()));
 
                 // forward to all other participants in the room
                 int uuidHash = sender.uuid.hashCode();

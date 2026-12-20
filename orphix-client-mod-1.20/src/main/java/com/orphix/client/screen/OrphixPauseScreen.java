@@ -63,10 +63,15 @@ public class OrphixPauseScreen extends Screen {
 
         addRenderableWidget(new OrphixButton(left, y, bw, bh, "❌  DISCONNECT",
             () -> {
+                // The game's own leave sequence. Without ClientLevel.disconnect() first, the
+                // client level never learns it is going away and the integrated server's
+                // shutdown waits on it, leaving the game stuck on "Saving world".
                 boolean singleplayer = minecraft.isLocalServer();
+                if (minecraft.level != null) minecraft.level.disconnect();
                 if (singleplayer) {
                     minecraft.clearLevel(new net.minecraft.client.gui.screens.GenericDirtMessageScreen(
                         Component.translatable("menu.savingLevel")));
+                    minecraft.setScreen(new OrphixMenuScreen());
                 } else {
                     minecraft.clearLevel();
                     minecraft.setScreen(new JoinMultiplayerScreen(new OrphixMenuScreen()));

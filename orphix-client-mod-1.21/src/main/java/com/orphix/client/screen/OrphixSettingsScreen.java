@@ -2,6 +2,7 @@ package com.orphix.client.screen;
 
 import com.orphix.client.OrphixClient;
 import com.orphix.client.OrphixConfig;
+import com.orphix.client.module.Fullbright;
 import com.orphix.client.crosshair.CrosshairSettings;
 import com.orphix.client.crosshair.CrosshairStore;
 import com.orphix.client.module.Emotes;
@@ -21,7 +22,7 @@ import static com.orphix.client.screen.OrphixUi.*;
 /** ORPHIX Settings: FPS Boost, Zoom, HUD, Client and Performance. Changes save immediately. */
 public class OrphixSettingsScreen extends Screen {
 
-    private enum Tab { FPS("FPS Boost"), ZOOM("Zoom"), HUD("HUD"), PLAYER("Player"), PVP("PVP"), CLIENT("Client"), EMOTES("Emotes"), VOICE("Voice Chat"), PERF("Performance");
+    private enum Tab { FPS("FPS Boost"), ZOOM("Zoom"), HUD("HUD"), PLAYER("Player"), PVP("PVP"), CLIENT("Client"), EMOTES("Emotes"), VOICE("Voice Chat"), AUDIO("Audio"), PERF("Performance");
         final String label; Tab(String l) { label = l; } }
 
     private static Tab lastTab = Tab.FPS;
@@ -63,6 +64,7 @@ public class OrphixSettingsScreen extends Screen {
             case CLIENT -> clientTab();
             case EMOTES -> emotesTab();
             case VOICE -> voiceTab();
+            case AUDIO -> audioTab();
             case PERF -> { }
         }
     }
@@ -84,71 +86,104 @@ public class OrphixSettingsScreen extends Screen {
         int half = (cw - 6) / 2, y = cy + 44;
         add(o.renderDistance().createButton(o, cx, y, half));
         add(o.simulationDistance().createButton(o, cx + half + 6, y, half));
-        y += 24;
+        y += 28;
         add(o.entityDistanceScaling().createButton(o, cx, y, half));
         add(o.particles().createButton(o, cx + half + 6, y, half));
-        y += 24;
+        y += 28;
         add(o.graphicsPreset().createButton(o, cx, y, half));
         add(o.cloudStatus().createButton(o, cx + half + 6, y, half));
-        y += 24;
+        y += 28;
         add(o.ambientOcclusion().createButton(o, cx, y, half));
         add(o.enableVsync().createButton(o, cx + half + 6, y, half));
     }
 
     private void zoomTab() {
         OrphixConfig c = OrphixConfig.get();
-        int y = cy + 4;
+        int half = (cw - 6) / 2, y = cy + 4;
         toggle(cx, y, cw, () -> "Mode: " + (c.zoomHold ? "Hold to zoom" : "Toggle zoom"), () -> c.zoomHold = !c.zoomHold);
-        y += 24;
+        y += 28;
         addRenderableWidget(new Slider(cx, y, cw, 2, 10, c.zoomLevel, v -> String.format("Zoom level: %.1fx", v), v -> c.zoomLevel = v));
-        y += 24;
+        y += 28;
         toggle(cx, y, cw, () -> "Smooth zoom: " + onOff(c.smoothZoom), () -> c.smoothZoom = !c.smoothZoom);
-        y += 24;
+        y += 28;
         toggle(cx, y, cw, () -> "Scroll to change zoom: " + onOff(c.zoomScroll), () -> c.zoomScroll = !c.zoomScroll);
+        y += 28;
+
+        // Fullbright. It only changes what this client draws: the brightness in Video Settings
+        // is read, never written, so turning this off restores the player's own lighting.
+        toggle(cx, y, cw, () -> "Fullbright: " + Fullbright.mode().label,
+            () -> Fullbright.cycle());
+        y += 28;
+        toggle(cx, y, half, () -> "Strength: " + c.fullbrightStrength + "%", () -> {
+            c.fullbrightStrength = c.fullbrightStrength >= 100 ? 25 : c.fullbrightStrength + 25;
+            c.save();
+        });
+        addRenderableWidget(new OrphixButton(cx + half + 6, y, half, 24, "Reset",
+            () -> {
+                c.fullbrightMode = "OFF";
+                c.fullbrightStrength = 100;
+                c.save();
+                Fullbright.reset();
+                rebuild();
+            }).hint("defaults"));
     }
 
     private void hudTab() {
         OrphixConfig c = OrphixConfig.get();
         int half = (cw - 6) / 2, y = cy + 4;
         toggle(cx, y, half, () -> "HUD: " + onOff(c.hudEnabled), () -> c.hudEnabled = !c.hudEnabled);
-        toggle(cx + half + 6, y, half, () -> "Position: " + c.hudCorner.replace('_', ' ').toLowerCase(), () -> {
-            String[] corners = {"TOP_LEFT", "TOP_RIGHT", "BOTTOM_LEFT", "BOTTOM_RIGHT"};
-            int i = java.util.Arrays.asList(corners).indexOf(c.hudCorner);
-            c.hudCorner = corners[(i + 1) % corners.length];
-        });
-        y += 24;
+        addRenderableWidget(new OrphixButton(cx + half + 6, y, half, 24, "HUD Editor...",
+            () -> minecraft.setScreen(new HudEditorScreen(this))).primary(true)
+            .hint("drag & scale"));
+        y += 28;
         toggle(cx, y, half, () -> "FPS: " + onOff(c.hudFps), () -> c.hudFps = !c.hudFps);
         toggle(cx + half + 6, y, half, () -> "Coordinates: " + onOff(c.hudCoords), () -> c.hudCoords = !c.hudCoords);
-        y += 24;
+        y += 28;
         toggle(cx, y, half, () -> "Memory: " + onOff(c.hudMemory), () -> c.hudMemory = !c.hudMemory);
         toggle(cx + half + 6, y, half, () -> "Zoom indicator: " + onOff(c.hudZoom), () -> c.hudZoom = !c.hudZoom);
-        y += 24;
+        y += 28;
         toggle(cx, y, half, () -> "Armor HUD: " + onOff(c.armorHud), () -> c.armorHud = !c.armorHud);
         toggle(cx + half + 6, y, half, () -> "Health HUD: " + onOff(c.healthHud), () -> c.healthHud = !c.healthHud);
-        y += 24;
+        y += 28;
         toggle(cx, y, half, () -> "CPS Counter: " + onOff(c.hudCps), () -> c.hudCps = !c.hudCps);
         toggle(cx + half + 6, y, half, () -> "Ping: " + onOff(c.hudPing), () -> c.hudPing = !c.hudPing);
-        y += 24;
+        y += 28;
         toggle(cx, y, half, () -> "Potion Effects: " + onOff(c.hudPotions), () -> c.hudPotions = !c.hudPotions);
         toggle(cx + half + 6, y, half, () -> "Direction: " + onOff(c.hudDirection), () -> c.hudDirection = !c.hudDirection);
-        y += 24;
+        y += 28;
         toggle(cx, y, half, () -> "Keystrokes: " + onOff(c.hudKeystrokes), () -> c.hudKeystrokes = !c.hudKeystrokes);
-        addRenderableWidget(new OrphixButton(cx + half + 6, y, half, 20, "Crosshair Editor...",
+        addRenderableWidget(new OrphixButton(cx + half + 6, y, half, 24, "Crosshair Editor...",
             () -> minecraft.setScreen(new CrosshairScreen(this))));
-        y += 24;
-        addRenderableWidget(new Slider(cx, y, cw, 0.5, 2, c.hudScale, v -> String.format("HUD scale: %d%%", Math.round(v * 100)), v -> c.hudScale = v));
+        y += 28;
+        toggle(cx, y, half, () -> "Health: " + ("HEARTS".equals(c.healthMode) ? "hearts" : "numbers"),
+            () -> c.healthMode = "HEARTS".equals(c.healthMode) ? "NUMBER" : "HEARTS");
+        toggle(cx + half + 6, y, half, () -> "Health number: " + onOff(c.healthShowNumber),
+            () -> c.healthShowNumber = !c.healthShowNumber);
+        y += 28;
+        toggle(cx, y, half, () -> "FPS avg/min/max: " + onOff(c.hudFpsDetail),
+            () -> c.hudFpsDetail = !c.hudFpsDetail);
+        toggle(cx + half + 6, y, half, () -> "Armor durability %: " + onOff(c.armorDurabilityText),
+            () -> c.armorDurabilityText = !c.armorDurabilityText);
+        y += 28;
+        toggle(cx, y, half, () -> "Server address: " + onOff(c.hudServerAddress),
+            () -> c.hudServerAddress = !c.hudServerAddress);
+        toggle(cx + half + 6, y, half, () -> "Day counter: " + onOff(c.hudDayCounter),
+            () -> c.hudDayCounter = !c.hudDayCounter);
     }
 
     private void playerTab() {
         OrphixConfig c = OrphixConfig.get();
         int y = cy + 4;
         toggle(cx, y, cw, () -> "Show own nameplate (F5): " + onOff(c.showOwnNameplate), () -> c.showOwnNameplate = !c.showOwnNameplate);
-        y += 24;
+        y += 28;
         toggle(cx, y, cw, () -> "ORPHIX badge before names: " + onOff(c.showBadge), () -> c.showBadge = !c.showBadge);
-        y += 24;
+        y += 28;
         toggle(cx, y, cw, () -> "Show ORPHIX capes: " + onOff(c.showCape), () -> c.showCape = !c.showCape);
-        y += 24;
-        toggle(cx, y, cw, () -> "Gamertag in HUD: " + onOff(c.hudWatermark), () -> c.hudWatermark = !c.hudWatermark);
+        y += 28;
+        int lh = (cw - 6) / 2;
+        toggle(cx, y, lh, () -> "ORPHIX logo in HUD: " + onOff(c.hudLogo), () -> c.hudLogo = !c.hudLogo);
+        toggle(cx + lh + 6, y, lh, () -> "Logo size: " + c.hudLogoSize + "px",
+            () -> c.hudLogoSize = c.hudLogoSize >= 28 ? 8 : c.hudLogoSize + 4);
     }
 
     private void pvpTab() {
@@ -157,11 +192,13 @@ public class OrphixSettingsScreen extends Screen {
         toggle(cx, y, cw, () -> "Show Player Hitbox: " + onOff(c.showHitbox), () -> {
             c.showHitbox = !c.showHitbox;
         });
-        y += 24;
-        toggle(cx, y, cw, () -> "Player Hearts (below names): " + onOff(c.playerHearts), () -> c.playerHearts = !c.playerHearts);
-        y += 24;
+        y += 28;
+        toggle(cx, y, half, () -> "Player Hearts: " + onOff(c.playerHearts), () -> c.playerHearts = !c.playerHearts);
+        toggle(cx + half + 6, y, half, () -> "Heart Numbers: " + onOff(c.playerHeartsNumber),
+            () -> c.playerHeartsNumber = !c.playerHeartsNumber);
+        y += 28;
         toggle(cx, y, cw, () -> "Zoom Enabled: " + onOff(c.zoomEnabled), () -> c.zoomEnabled = !c.zoomEnabled);
-        y += 24;
+        y += 28;
         addRenderableWidget(new OrphixButton(cx, y, cw, 20,
             "Crosshair: " + CrosshairSettings.label(CrosshairStore.get().current.style) + "  —  open editor",
             () -> minecraft.setScreen(new CrosshairScreen(this))).primary(true));
@@ -171,12 +208,18 @@ public class OrphixSettingsScreen extends Screen {
         OrphixConfig c = OrphixConfig.get();
         int y = cy + 4;
         toggle(cx, y, cw, () -> "ORPHIX main menu: " + onOff(c.customMainMenu), () -> c.customMainMenu = !c.customMainMenu);
-        y += 24;
+        y += 28;
+        toggle(cx, y, cw, () -> "Menu background: " + (c.customMenuBackground ? "ORPHIX landscape" : "Minecraft panorama"),
+            () -> c.customMenuBackground = !c.customMenuBackground);
+        y += 28;
         toggle(cx, y, cw, () -> "ORPHIX loading screen: " + onOff(c.customLoadingScreen), () -> c.customLoadingScreen = !c.customLoadingScreen);
-        y += 24;
+        y += 28;
+        addRenderableWidget(new OrphixButton(cx, y, cw, 24, VideoSettings.label(),
+            () -> VideoSettings.open(minecraft, this)).hint(VideoSettings.hint()));
+        y += 28;
         var o = minecraft.options;
         add(o.guiScale().createButton(o, cx, y, cw));
-        y += 24;
+        y += 28;
         add(o.menuBackgroundBlurriness().createButton(o, cx, y, cw));
     }
 
@@ -184,11 +227,11 @@ public class OrphixSettingsScreen extends Screen {
         OrphixConfig c = OrphixConfig.get();
         int y = cy + 4;
         toggle(cx, y, cw, () -> "In-game Emotes: " + onOff(c.emotesEnabled), () -> c.emotesEnabled = !c.emotesEnabled);
-        addRenderableWidget(new OrphixButton(cx, cy + 151, (cw - 6) / 2, 20, "RESET EMOTE KEYS", () -> {
+        addRenderableWidget(new OrphixButton(cx, cy + 151, (cw - 6) / 2, 24, "RESET EMOTE KEYS", () -> {
             c.emoteKeys = new OrphixConfig().emoteKeys;
             c.save(); capturingEmote = -1;
         }));
-        addRenderableWidget(new OrphixButton(cx + (cw - 6) / 2 + 6, cy + 151, (cw - 6) / 2, 20, "PREVIEW WAVE", () -> Emotes.preview(0)));
+        addRenderableWidget(new OrphixButton(cx + (cw - 6) / 2 + 6, cy + 151, (cw - 6) / 2, 24, "PREVIEW WAVE", () -> Emotes.preview(0)));
     }
 
     private void voiceTab() {
@@ -237,6 +280,7 @@ public class OrphixSettingsScreen extends Screen {
             case CLIENT -> "Menus and interface";
             case EMOTES -> capturingEmote >= 0 ? "Press a number key for this emote · Esc cancels" : "Click a shortcut to change it · Shift+1 is FREE Wave";
             case VOICE -> "Talk with other ORPHIX players — key: M to mute";
+            case AUDIO -> "Minecraft's own sound levels — changes apply immediately";
             case PERF -> "Live numbers from this game session";
         };
     }
@@ -285,6 +329,56 @@ public class OrphixSettingsScreen extends Screen {
         return super.keyPressed(event);
     }
 
+    /**
+     * Minecraft's real sound sliders.
+     *
+     * <p>These are vanilla's own {@code OptionInstance}s, so moving one changes the live
+     * volume and is saved to options.txt — no separate ORPHIX volume that only looks real.
+     */
+    private void audioTab() {
+        var o = minecraft.options;
+        int half = (cw - 6) / 2, y = cy + 4;
+
+        add(o.getSoundSourceOptionInstance(net.minecraft.sounds.SoundSource.MASTER)
+            .createButton(o, cx, y, cw));
+        y += 28;
+        add(o.getSoundSourceOptionInstance(net.minecraft.sounds.SoundSource.MUSIC)
+            .createButton(o, cx, y, cw));
+        y += 28;
+        add(o.getSoundSourceOptionInstance(net.minecraft.sounds.SoundSource.RECORDS)
+            .createButton(o, cx, y, half));
+        add(o.getSoundSourceOptionInstance(net.minecraft.sounds.SoundSource.BLOCKS)
+            .createButton(o, cx + half + 6, y, half));
+        y += 28;
+        add(o.getSoundSourceOptionInstance(net.minecraft.sounds.SoundSource.AMBIENT)
+            .createButton(o, cx, y, half));
+        add(o.getSoundSourceOptionInstance(net.minecraft.sounds.SoundSource.WEATHER)
+            .createButton(o, cx + half + 6, y, half));
+        y += 28;
+        add(o.getSoundSourceOptionInstance(net.minecraft.sounds.SoundSource.PLAYERS)
+            .createButton(o, cx, y, half));
+        add(o.getSoundSourceOptionInstance(net.minecraft.sounds.SoundSource.HOSTILE)
+            .createButton(o, cx + half + 6, y, half));
+        y += 28;
+
+        addRenderableWidget(new OrphixButton(cx, y, half, 24, "Mute all", () -> {
+            o.getSoundSourceOptionInstance(net.minecraft.sounds.SoundSource.MASTER).set(0.0);
+            o.save();
+            rebuild();
+        }));
+        addRenderableWidget(new OrphixButton(cx + half + 6, y, half, 24, "Reset audio", () -> {
+            for (var src : net.minecraft.sounds.SoundSource.values())
+                o.getSoundSourceOptionInstance(src).set(1.0);
+            o.save();
+            rebuild();
+        }));
+    }
+
+    private void rebuild() {
+        clearWidgets();
+        init();
+    }
+
     private void drawPerformance(GuiGraphics g) {
         Runtime rt = Runtime.getRuntime();
         long used = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024), max = rt.maxMemory() / (1024 * 1024);
@@ -317,7 +411,7 @@ public class OrphixSettingsScreen extends Screen {
 
     private void toggle(int x, int y, int w, Supplier<String> label, Runnable flip) {
         OrphixButton[] ref = new OrphixButton[1];
-        ref[0] = new OrphixButton(x, y, w, 20, label.get(), () -> {
+        ref[0] = new OrphixButton(x, y, w, 24, label.get(), () -> {
             flip.run();
             OrphixConfig.get().save();
             ref[0].setMessage(Component.literal(label.get()));

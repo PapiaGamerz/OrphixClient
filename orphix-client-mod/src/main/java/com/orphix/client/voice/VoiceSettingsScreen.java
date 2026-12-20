@@ -1,7 +1,7 @@
 package com.orphix.client.voice;
 
 import com.orphix.client.OrphixConfig;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -13,7 +13,7 @@ public class VoiceSettingsScreen extends Screen {
 
     private static final int BG = 0xE0111114;
     private static final int PANEL = 0xFF1A1A1F;
-    private static final int ORANGE = 0xFF8B5CF6;
+    private static final int ACCENT = 0xFF8B5CF6;
     private static final int TEXT = 0xFFE8E8EC;
     private static final int DIM = 0xFF8B8B9A;
 
@@ -87,24 +87,22 @@ public class VoiceSettingsScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics g, int mx, int my, float pt) {
+    public void extractBackground(GuiGraphicsExtractor g) {
         g.fill(0, 0, width, height, BG);
-        int pw = 240;
-        int ph = 220;
-        int px = (width - pw) / 2;
-        int py = 30;
+        int pw = 240, ph = 220;
+        int px = (width - pw) / 2, py = 30;
         g.fill(px, py, px + pw, py + ph, PANEL);
     }
 
     @Override
-    public void render(GuiGraphics g, int mx, int my, float pt) {
-        renderBackground(g, mx, my, pt);
-        g.drawCenteredString(font, Component.literal("ORPHIX Voice Chat"), width / 2, 36, ORANGE);
-        super.render(g, mx, my, pt);
+    public void extractRenderState(GuiGraphicsExtractor g) {
+        String title = "ORPHIX Voice Chat";
+        g.text(font, title, (width - font.width(title)) / 2, 36, ACCENT, false);
+        super.extractRenderState(g);
     }
 
     @Override
     public void onClose() {
-        minecraft.setScreen(parent);
+        minecraft.gui.setScreen(parent);
     }
 }

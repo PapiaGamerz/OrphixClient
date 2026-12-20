@@ -10,6 +10,10 @@ import net.minecraft.server.level.ParticleStatus;
 /**
  * FPS Boost presets: only Minecraft's own video settings are changed (no hardware
  * tweaks). Actual gains depend on the PC; Sodium/Lithium do most of the work.
+ *
+ * <p>Every preset switches VSync off and lifts the frame cap. Leaving VSync on pins the
+ * game to the monitor's refresh rate — on a 60 Hz screen that is a hard 60 FPS no matter
+ * what the rest of the preset does, which made the boost look like it did nothing.
  */
 public final class FpsPresets {
 
@@ -31,8 +35,14 @@ public final class FpsPresets {
         OrphixConfig.get().save();
     }
 
+    /** Vanilla treats the top of the frame-limit slider as "unlimited". */
+    private static final int UNLIMITED_FPS = 260;
+
     private static void set(Options o, int render, int sim, double entity, ParticleStatus particles,
                             GraphicsPreset graphics, CloudStatus clouds, boolean ao, int biomeBlend, int mipmaps) {
+        // without this the frame rate stays welded to the monitor's refresh rate
+        o.enableVsync().set(false);
+        o.framerateLimit().set(UNLIMITED_FPS);
         o.graphicsPreset().set(graphics);
         o.renderDistance().set(render);
         o.simulationDistance().set(sim);

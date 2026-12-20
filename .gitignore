@@ -10,3 +10,8 @@ build/
 # never commit secrets
 .env
 *.db
+
+# Local working copies and tool caches, never part of a release
+.codex-backups/
+.wrangler/
+*.part

@@ -46,6 +46,12 @@ public final class VoiceManager {
     private volatile short roomId;
     private volatile boolean connected;
     private final AtomicBoolean muted = new AtomicBoolean(false);
+    /** Set from the client tick while the push-to-talk key is held. */
+    private static final AtomicBoolean pushToTalkDown = new AtomicBoolean(false);
+    /** True only while microphone frames are actually being sent. */
+    private final AtomicBoolean transmitting = new AtomicBoolean(false);
+    /** Why voice is unavailable, shown verbatim in the voice screen. */
+    private volatile String status = "Not connected";
     private final AtomicBoolean deafened = new AtomicBoolean(false);
     private final Map<Integer, Speaker> speakers = new ConcurrentHashMap<>();
     private final Set<String> activeSpeakers = ConcurrentHashMap.newKeySet();
@@ -80,6 +86,15 @@ public final class VoiceManager {
         }
     }
 
+    public static void setPushToTalkDown(boolean down) { pushToTalkDown.set(down); }
+    public static boolean isPushToTalkDown() { return pushToTalkDown.get(); }
+
+    /** True only while the microphone is genuinely sending frames to the relay. */
+    public boolean isTransmitting() { return transmitting.get(); }
+
+    /** Plain-language reason for the current state; never claims a connection that is not there. */
+    public String status() { return status; }
+
     public boolean isConnected() { return connected; }
     public boolean isMuted() { return muted.get(); }
     public boolean isDeafened() { return deafened.get(); }
@@ -90,6 +105,11 @@ public final class VoiceManager {
 
     public void joinRoom(short roomId) {
         if (connected) leaveRoom();
+        if (token == null || token.isEmpty()) {
+            status = "Sign in to ORPHIX to use voice";
+            OrphixClient.LOG.info("ORPHIX Voice: no account token, not joining");
+            return;
+        }
         this.roomId = roomId;
         Thread.ofVirtual().name("orphix-voice-join").start(() -> {
             try {
@@ -104,7 +124,14 @@ public final class VoiceManager {
                     .build();
                 HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString());
                 if (resp.statusCode() != 200) {
-                    OrphixClient.LOG.warn("Voice join failed: {}", resp.body());
+                    status = switch (resp.statusCode()) {
+                        case 401, 403 -> "Sign in to ORPHIX to use voice";
+                        case 404 -> "Voice server not available on " + api;
+                        case 429 -> "Too many voice requests, try again shortly";
+                        default -> "Voice server error (HTTP " + resp.statusCode() + ")";
+                    };
+                    // the body can carry tokens, so it is not logged
+                    OrphixClient.LOG.warn("Voice join failed with HTTP {}", resp.statusCode());
                     return;
                 }
                 JsonObject r = JsonParser.parseString(resp.body()).getAsJsonObject();
@@ -117,26 +144,63 @@ public final class VoiceManager {
                 socket.setSoTimeout(100);
 
                 connected = true;
+                status = "Connected";
                 startCapture();
                 startReceive();
                 OrphixClient.LOG.info("ORPHIX Voice: joined room {}", roomId);
+            } catch (java.net.ConnectException | java.net.UnknownHostException e) {
+                status = "Cannot reach the ORPHIX voice server";
+                OrphixClient.LOG.warn("Voice join could not reach {}", api);
             } catch (Exception e) {
+                status = "Voice could not start: " + e.getClass().getSimpleName();
                 OrphixClient.LOG.warn("Voice join error", e);
             }
         });
     }
 
+    /**
+     * Leaves the voice room without blocking the caller.
+     *
+     * <p>This runs on the render thread when a world is left, so nothing here may block. It
+     * used to close the mixer lines directly, which froze the game at "Saving and pausing
+     * game": closing an audio line while another thread is still inside {@code read()} or
+     * {@code write()} blocks on Windows, and interrupting those threads does not help because
+     * a Java Sound read is not interruptible.
+     *
+     * <p>So the caller only does what returns at once - {@code stop()} and {@code flush()},
+     * which make a pending read or write return, and closing the socket, which does the same
+     * for {@code receive()}. The lines are then closed by the threads that own them, and
+     * everything else that can block happens on a worker.
+     */
     public void leaveRoom() {
         connected = false;
-        if (captureThread != null) captureThread.interrupt();
-        if (receiveThread != null) receiveThread.interrupt();
-        if (mic != null) { mic.stop(); mic.close(); mic = null; }
-        if (speaker != null) { speaker.stop(); speaker.close(); speaker = null; }
+        transmitting.set(false);
+        status = "Not connected";
+
+        TargetDataLine micLine = mic;
+        SourceDataLine spkLine = speaker;
+        try { if (micLine != null) { micLine.stop(); micLine.flush(); } } catch (Exception ignored) {}
+        try { if (spkLine != null) { spkLine.stop(); spkLine.flush(); } } catch (Exception ignored) {}
         if (socket != null) { socket.close(); socket = null; }
-        speakers.clear();
+
+        Thread cap = captureThread, rec = receiveThread;
+        captureThread = null;
+        receiveThread = null;
         activeSpeakers.clear();
 
         Thread.ofVirtual().name("orphix-voice-leave").start(() -> {
+            if (cap != null) cap.interrupt();
+            if (rec != null) rec.interrupt();
+
+            // Each incoming speaker holds its own playback line. These were only dropped from
+            // the map before, which leaked a mixer line for every player heard in the session.
+            for (Speaker sp : speakers.values()) {
+                try { sp.line.stop(); sp.line.flush(); sp.line.close(); } catch (Exception ignored) {}
+            }
+            speakers.clear();
+            if (spkLine != null) { try { spkLine.close(); } catch (Exception ignored) {} }
+            speaker = null;
+
             try {
                 JsonObject body = new JsonObject();
                 body.addProperty("roomId", (int) roomId);
@@ -153,19 +217,42 @@ public final class VoiceManager {
 
     private void startCapture() {
         captureThread = Thread.ofVirtual().name("orphix-voice-capture").start(() -> {
+            TargetDataLine line = null;
             try {
-                mic = AudioSystem.getTargetDataLine(FORMAT);
-                mic.open(FORMAT, FRAME_BYTES * 4);
-                mic.start();
+                line = AudioSystem.getTargetDataLine(FORMAT);
+                mic = line;
+                line.open(FORMAT, FRAME_BYTES * 4);
+                line.start();
                 byte[] buf = new byte[FRAME_BYTES];
                 while (connected) {
-                    int read = mic.read(buf, 0, buf.length);
-                    if (read <= 0 || muted.get() || !connected) continue;
-                    if (isSilent(buf, read)) continue;
+                    int read = line.read(buf, 0, buf.length);
+                    if (read <= 0 || !connected) { transmitting.set(false); continue; }
+                    if (muted.get()) { transmitting.set(false); continue; }
+                    // Push to talk: nothing leaves the microphone unless the key is held.
+                    if (OrphixConfig.get().pushToTalk && !pushToTalkDown.get()) {
+                        transmitting.set(false);
+                        continue;
+                    }
+                    // Voice activation: only send once the input passes the threshold.
+                    if (!OrphixConfig.get().pushToTalk && isSilent(buf, read)) {
+                        transmitting.set(false);
+                        continue;
+                    }
+                    transmitting.set(true);
                     sendAudio(buf, read);
                 }
+                transmitting.set(false);
             } catch (LineUnavailableException e) {
+                status = "No microphone available";
                 OrphixClient.LOG.warn("Microphone unavailable", e);
+            } finally {
+                // The thread that owns the line is the one that closes it, so a close can
+                // never land while this loop is inside read().
+                transmitting.set(false);
+                mic = null;
+                if (line != null) {
+                    try { line.stop(); line.flush(); line.close(); } catch (Exception ignored) {}
+                }
             }
         });
     }

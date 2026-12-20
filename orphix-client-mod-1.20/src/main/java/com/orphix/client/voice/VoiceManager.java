@@ -126,17 +126,46 @@ public final class VoiceManager {
         });
     }
 
+    /**
+     * Leaves the voice room without blocking the caller.
+     *
+     * <p>This runs on the render thread when a world is left, so nothing here may block. It
+     * used to close the mixer lines directly, which froze the game at "Saving and pausing
+     * game": closing an audio line while another thread is still inside {@code read()} or
+     * {@code write()} blocks on Windows, and interrupting those threads does not help because
+     * a Java Sound read is not interruptible.
+     *
+     * <p>So the caller only does what returns at once, and the lines are closed on a worker.
+     */
     public void leaveRoom() {
         connected = false;
-        if (captureThread != null) captureThread.interrupt();
-        if (receiveThread != null) receiveThread.interrupt();
-        if (mic != null) { mic.stop(); mic.close(); mic = null; }
-        if (speaker != null) { speaker.stop(); speaker.close(); speaker = null; }
+
+        TargetDataLine micLine = mic;
+        SourceDataLine spkLine = speaker;
+        try { if (micLine != null) { micLine.stop(); micLine.flush(); } } catch (Exception ignored) {}
+        try { if (spkLine != null) { spkLine.stop(); spkLine.flush(); } } catch (Exception ignored) {}
         if (socket != null) { socket.close(); socket = null; }
-        speakers.clear();
+
+        Thread cap = captureThread, rec = receiveThread;
+        captureThread = null;
+        receiveThread = null;
+        mic = null;
+        speaker = null;
         activeSpeakers.clear();
 
         newDaemon("orphix-voice-leave", () -> {
+            if (cap != null) cap.interrupt();
+            if (rec != null) rec.interrupt();
+
+            // Each incoming speaker holds its own playback line. These were only dropped from
+            // the map before, which leaked a mixer line for every player heard in the session.
+            for (Speaker sp : speakers.values()) {
+                try { sp.line.stop(); sp.line.flush(); sp.line.close(); } catch (Exception ignored) {}
+            }
+            speakers.clear();
+            try { if (micLine != null) micLine.close(); } catch (Exception ignored) {}
+            try { if (spkLine != null) spkLine.close(); } catch (Exception ignored) {}
+
             try {
                 JsonObject body = new JsonObject();
                 body.addProperty("roomId", (int) roomId);
@@ -153,19 +182,27 @@ public final class VoiceManager {
 
     private void startCapture() {
         captureThread = newDaemon("orphix-voice-capture", () -> {
+            TargetDataLine line = null;
             try {
-                mic = AudioSystem.getTargetDataLine(FORMAT);
-                mic.open(FORMAT, FRAME_BYTES * 4);
-                mic.start();
+                line = AudioSystem.getTargetDataLine(FORMAT);
+                mic = line;
+                line.open(FORMAT, FRAME_BYTES * 4);
+                line.start();
                 byte[] buf = new byte[FRAME_BYTES];
                 while (connected) {
-                    int read = mic.read(buf, 0, buf.length);
+                    int read = line.read(buf, 0, buf.length);
                     if (read <= 0 || muted.get() || !connected) continue;
                     if (isSilent(buf, read)) continue;
                     sendAudio(buf, read);
                 }
             } catch (LineUnavailableException e) {
                 OrphixClient.LOG.warn("Microphone unavailable", e);
+            } finally {
+                // The thread that owns the line is the one that closes it, so a close can
+                // never land while this loop is inside read().
+                if (line != null) {
+                    try { line.stop(); line.flush(); line.close(); } catch (Exception ignored) {}
+                }
             }
         });
     }

@@ -18,6 +18,8 @@ public final class OrphixConfig {
 
     // client
     public boolean customMainMenu = true;
+    /** Use the ORPHIX landscape behind the main menu instead of Minecraft's panorama. */
+    public boolean customMenuBackground = true;
     public boolean customLoadingScreen = true;
     public String preset = "";            // last applied FPS preset
 
@@ -29,10 +31,23 @@ public final class OrphixConfig {
 
     // HUD
     public boolean hudEnabled = true;
-    public boolean hudWatermark = true;
+    /** Draw the ORPHIX logo at the top of the HUD info panel (never the player's name). */
+    public boolean hudLogo = true;
+    /** Logo height in GUI pixels. */
+    public int hudLogoSize = 12;
+    /** Show the real Minecraft username beside the logo (never a hardcoded name). */
+    public boolean hudPlayerName = true;
+
+    // quiz game
+    /** Best ORPHIX Quiz Game score out of a ten-question round. */
+    public int quizBestScore = 0;
     public boolean showBadge = true;
     public boolean showOwnNameplate = true;
     public boolean showCape = true;
+    /** ORPHIX Fullbright: OFF | AUTO_NIGHT | ALWAYS. Stored by name so the file stays readable. */
+    public String fullbrightMode = "OFF";
+    /** How far toward full brightness Fullbright goes, 0-100. */
+    public int fullbrightStrength = 100;
     public boolean hudFps = true;
     public boolean hudCoords = true;
     public boolean hudMemory = false;
@@ -42,15 +57,24 @@ public final class OrphixConfig {
 
     // armor HUD
     public boolean armorHud = true;
+    public boolean armorDurabilityText = true;
 
     // health HUD
     public boolean healthHud = true;
+    /** HEARTS | NUMBER */
+    public String healthMode = "HEARTS";
+    public boolean healthShowNumber = false;
 
     // CPS counter
     public boolean hudCps = false;
 
     // ping
     public boolean hudPing = true;
+
+    // extra info-panel read-outs
+    public boolean hudFpsDetail = false;   // average / minimum / maximum FPS
+    public boolean hudServerAddress = false;
+    public boolean hudDayCounter = false;
 
     // potion effects
     public boolean hudPotions = true;
@@ -67,6 +91,8 @@ public final class OrphixConfig {
     // PVP
     public boolean showHitbox = false;
     public boolean playerHearts = false;
+    /** Draw "18 / 20" after the heart row above a player's head. */
+    public boolean playerHeartsNumber = false;
     public boolean zoomEnabled = true;
 
     // emotes
@@ -75,12 +101,19 @@ public final class OrphixConfig {
     public int[] emoteKeys = { GLFW.GLFW_KEY_1, GLFW.GLFW_KEY_2, GLFW.GLFW_KEY_3, GLFW.GLFW_KEY_4,
         GLFW.GLFW_KEY_5, GLFW.GLFW_KEY_6, GLFW.GLFW_KEY_7, GLFW.GLFW_KEY_8, GLFW.GLFW_KEY_9, GLFW.GLFW_KEY_0 };
 
+    // mod menu
+    /** Names of the mod cards the player has starred, shown first in the ORPHIX mod menu. */
+    public java.util.List<String> favoriteMods = new java.util.ArrayList<>();
+
     // voice chat
     public boolean voiceEnabled = true;
     public boolean pushToTalk = false;
     public int voiceInputVolume = 100;
     public int voiceOutputVolume = 100;
     public int voiceActivationThreshold = 30;
+    /** Empty means "let the system choose the default device". */
+    public String voiceInputDevice = "";
+    public String voiceOutputDevice = "";
 
     public static OrphixConfig get() {
         if (instance == null) instance = load();
@@ -109,7 +142,15 @@ public final class OrphixConfig {
         zoomLevel = Math.max(2, Math.min(10, zoomLevel));
         hudScale = Math.max(0.5, Math.min(2, hudScale));
         if (hudCorner == null) hudCorner = "TOP_LEFT";
+        hudLogoSize = Math.max(6, Math.min(32, hudLogoSize));
+        if (healthMode == null || !("HEARTS".equals(healthMode) || "NUMBER".equals(healthMode)))
+            healthMode = "HEARTS";
         if (preset == null) preset = "";
+        if (favoriteMods == null) favoriteMods = new java.util.ArrayList<>();
+        if (voiceInputDevice == null) voiceInputDevice = "";
+        if (voiceOutputDevice == null) voiceOutputDevice = "";
+        voiceInputVolume = Math.max(0, Math.min(200, voiceInputVolume));
+        voiceOutputVolume = Math.max(0, Math.min(200, voiceOutputVolume));
         if (emoteKeys == null || emoteKeys.length != 10) emoteKeys = new OrphixConfig().emoteKeys;
         java.util.HashSet<Integer> seen = new java.util.HashSet<>();
         for (int i = 0; i < emoteKeys.length; i++) {

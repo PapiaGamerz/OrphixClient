@@ -14,6 +14,16 @@ public class HttpUtil {
     private static final String UA = "ORPHIX/" + LauncherConfig.VERSION;
 
     /** Fetch a URL and return parsed JSON root element. Follows redirects. */
+    /** Raw bytes of a URL, for responses that are not a JSON object (e.g. a JSON array). */
+    public static byte[] fetchBytes(String urlStr) throws IOException {
+        HttpURLConnection conn = open(urlStr);
+        try (InputStream in = conn.getInputStream()) {
+            return in.readAllBytes();
+        } finally {
+            conn.disconnect();
+        }
+    }
+
     public static JsonElement fetchJson(String urlStr) throws IOException {
         HttpURLConnection conn = open(urlStr);
         try (InputStream in = conn.getInputStream();

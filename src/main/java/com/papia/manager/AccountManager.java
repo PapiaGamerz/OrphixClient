@@ -33,6 +33,7 @@ public class AccountManager {
      * Returns the (possibly updated) account; offline accounts are returned unchanged.
      */
     public synchronized SavedAccount ensureFresh(SavedAccount a) throws Exception {
+        if (a != null && a.isElyBy()) return ensureFreshElyBy(a);
         if (a == null || !a.isMicrosoft()) return a;
         if (a.accessToken != null && !a.accessToken.isBlank()
                 && a.tokenExpiry > System.currentTimeMillis() + 10 * 60_000L) return a;
@@ -44,6 +45,48 @@ public class AccountManager {
         a.tokenExpiry = r.expiresAt();
         upsert(a, false);
         return a;
+    }
+
+    /**
+     * Keeps an Ely.by session usable. Ely.by invalidates the old access token on refresh, so
+     * whatever comes back has to be stored; a validate call first avoids burning a refresh
+     * while the current token still works.
+     */
+    private synchronized SavedAccount ensureFreshElyBy(SavedAccount a) throws Exception {
+        boolean comfortable = a.accessToken != null && !a.accessToken.isBlank()
+            && a.tokenExpiry > System.currentTimeMillis() + 30 * 60_000L;
+
+        // An account signed in through the browser has an OAuth refresh token and no client
+        // token, and only the backend can renew it, because the renewal needs the Ely.by
+        // client secret. Sending it down the Yggdrasil path instead would fail the moment the
+        // access token expired, which is to say a day after signing in.
+        boolean oauth = (a.clientToken == null || a.clientToken.isBlank())
+            && a.refreshToken != null && !a.refreshToken.isBlank();
+        if (oauth) {
+            if (comfortable) return a;
+            ElyByOAuth.refresh(servicesBaseUrl(), a);
+            upsert(a, false);
+            return a;
+        }
+
+        if (comfortable && ElyByAuth.validate(a.accessToken, a.clientToken)) return a;
+
+        ElyByAuth.Result r = ElyByAuth.refresh(a.accessToken, a.clientToken);
+        a.username = r.username();
+        a.uuid = r.uuid();
+        a.accessToken = r.accessToken();
+        a.clientToken = r.clientToken();
+        a.tokenExpiry = r.expiresAt();
+        upsert(a, false);
+        return a;
+    }
+
+    /** Where the ORPHIX backend lives, which is what renews an OAuth Ely.by session. */
+    private String servicesBaseUrl() {
+        String u = System.getProperty("orphix.api");
+        if (u == null || u.isBlank()) u = s.getServicesUrl();
+        if (u == null || u.isBlank()) u = com.papia.util.LauncherConfig.SERVICES_URL;
+        return u == null ? "" : u.replaceAll("/+$", "");
     }
 
     public void select(String id) {

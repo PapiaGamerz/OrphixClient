@@ -4,17 +4,21 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "AbstractClientPlayerMixin",
-    "PlayerBadgeMixin",
-    "OwnNameplateMixin",
     "CameraMixin",
-    "LoadingOverlayMixin",
-    "GuiMixin",
-    "MouseHandlerMixin",
-    "ClientPacketListenerMixin",
     "ClientCommonMixin",
-    "CrosshairMixin"
-    ,"EmoteKeyMixin"
-    ,"PlayerModelEmoteMixin"
+    "ClientPacketListenerMixin",
+    "CrosshairMixin",
+    "EmoteKeyMixin",
+    "GuiMixin",
+    "LightTextureMixin",
+    "LoadingOverlayMixin",
+    "MouseHandlerMixin",
+    "OwnNameplateMixin",
+    "PlayerBadgeMixin",
+    "PlayerHealthTagMixin",
+    "PlayerModelEmoteMixin"
   ],
-  "injectors": { "defaultRequire": 1 }
+  "injectors": {
+    "defaultRequire": 1
+  }
 }

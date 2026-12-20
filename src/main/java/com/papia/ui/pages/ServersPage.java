@@ -40,7 +40,9 @@ public class ServersPage extends BasePage {
     }
 
     // The public catalog starts with the approved default. User-local entries are not published servers.
-    private final List<Saved> servers = new ArrayList<>(List.of(new Saved("XD Network", "play.xdgo.fun")));
+    private final List<Saved> servers = new ArrayList<>(List.of(
+        new Saved("XD Network", "play.xdko.fun"),
+        new Saved("EVO Network", "uzumakihq.cylone.net:25567")));
     private VBox list;
     private int pingRound;
 

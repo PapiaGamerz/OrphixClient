@@ -35,10 +35,35 @@ public class OrphixButton extends AbstractButton {
         if (hover && !primary) g.fill(x + 1, y + 2, x + 3, y + h - 2, ORANGE);
         var font = Minecraft.getInstance().font;
         int color = !active ? 0xFF6B6B78 : primary ? 0xFFFFFFFF : TEXT;
-        g.drawString(font, getMessage(), x + 12 + (hover && !primary ? 2 : 0), y + (h - 8) / 2, color, false);
-        if (hint != null) {
+        // The hint owns the right-hand end of the button, so the label is cut to what is left
+        // of it. Drawing the full label regardless printed the two on top of each other on any
+        // row where the label was long.
+        String label = getMessage().getString();
+        int textX = x + 12 + (hover && !primary ? 2 : 0);
+
+        // Same rule as the 1.21 button: keep the label whole and drop the hint when both
+        // cannot fit, rather than printing one across the other.
+        int hintW = hint == null ? 0 : font.width(hint) + 10;
+        boolean showHint = hint != null;
+        if (showHint && (x + w - hintW - 6 - textX) < font.width(label)) {
+            showHint = false;
+            hintW = 0;
+        }
+        int avail = x + w - hintW - 6 - textX;
+
+        if (avail > 12 && font.width(label) > avail) {
+            StringBuilder b = new StringBuilder();
+            for (char c : label.toCharArray()) {
+                if (font.width(b.toString() + c + "..") > avail) break;
+                b.append(c);
+            }
+            label = b + "..";
+        }
+        g.drawString(font, label, textX, y + (h - 8) / 2, color, false);
+
+        if (showHint) {
             int hw = font.width(hint);
-            g.drawString(font, hint, x + w - 10 - hw, y + (h - 8) / 2, primary ? 0xFFFFE8D6 : MUTED, false);
+            g.drawString(font, hint, x + w - 10 - hw, y + (h - 8) / 2, primary ? 0xFFEDE4FF : MUTED, false);
         }
     }
 

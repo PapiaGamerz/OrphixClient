@@ -9,7 +9,8 @@ import net.minecraft.resources.Identifier;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
 
 import java.io.ByteArrayInputStream;
 import java.net.URI;
@@ -104,9 +105,11 @@ public final class Cosmetics {
                 mc.execute(() -> {
                     try {
                         NativeImage img = NativeImage.read(new ByteArrayInputStream(png));
-                        DynamicTexture dt = new DynamicTexture(img);
                         Identifier id = Identifier.fromNamespaceAndPath("orphix", "nova_skin/" + hex);
-                        mc.getTextureManager().register(id, dt);
+                        // 26.4 dropped the old dynamic-texture class: a texture is now registered as a provider
+                        // that owns the GPU resources built from the image.
+                        mc.getTextureManager().registerProvider(id, new ExternalTextureProvider(
+                            TextureResources.from2dImage(id::toString, img)));
                         novaSkinCache.put(uuid, Optional.of(new ClientAsset.ResourceTexture(id)));
                     } catch (Exception e) {
                         OrphixClient.LOG.warn("Could not load Nova Skin for {}", uuid, e);

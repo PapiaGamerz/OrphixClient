@@ -5,6 +5,7 @@ import com.papia.manager.NewsService;
 import com.papia.manager.PartnerRegistry;
 import com.papia.model.Profile;
 import com.papia.model.SavedAccount;
+import com.papia.services.OrphixServices;
 import com.papia.ui.*;
 import com.papia.ui.SoundFX;
 import com.papia.util.DiscordRPC;
@@ -189,6 +190,7 @@ public class HomePage extends BasePage {
         return hero;
     }
 
+
     private VBox buildHomeAside() {
         VBox aside = new VBox(12);
         aside.setMinWidth(210);
@@ -272,7 +274,49 @@ public class HomePage extends BasePage {
                 if (skin != null) homeSkinViewer.setSkin(skin);
                 else homeSkinViewer.clear();
             });
+            // The home preview showed the skin but never the cape, so a claimed cape was
+            // invisible here even while the Looks page showed it. Both now read the same
+            // entitlement from the backend.
+            refreshHomeCape(request, accountId);
         });
+    }
+
+    /**
+     * Puts the account's equipped cape on the home preview.
+     *
+     * <p>Only a cape that is actually equipped is shown: owning one and wearing it are
+     * different things, and the preview should match what the player looks like in game. A
+     * failure is silent, because the preview works without it and the Looks page is where
+     * anything that matters about the account is reported.
+     */
+    private void refreshHomeCape(long request, String accountId) {
+        try {
+            if (!mw.services.linked()) {
+                Platform.runLater(() -> { if (request == homeSkinRequest) homeSkinViewer.setCape(null); });
+                return;
+            }
+            OrphixServices.Me me = mw.services.me();
+            String equipped = me.equipped();
+            OrphixServices.Cape worn = equipped == null ? null
+                : me.capes().stream()
+                    .filter(c -> equipped.equals(c.id()) && c.owned())
+                    .findFirst().orElse(null);
+
+            javafx.scene.image.Image img = null;
+            if (worn != null && worn.textureUrl() != null && !worn.textureUrl().isBlank()) {
+                javafx.scene.image.Image loaded =
+                    new javafx.scene.image.Image(worn.textureUrl(), false);
+                if (!loaded.isError()) img = loaded;
+            }
+            final javafx.scene.image.Image cape = img;
+            Platform.runLater(() -> {
+                SavedAccount current = mw.accounts.active();
+                if (request != homeSkinRequest || current == null || !current.id.equals(accountId)) return;
+                homeSkinViewer.setCape(cape);
+            });
+        } catch (Exception ignored) {
+            // leave whatever the preview is already showing
+        }
     }
 
     private HBox infoRow(String iconPath, String title, Label value) {
@@ -312,7 +356,8 @@ public class HomePage extends BasePage {
                 new VBox(4,
                     Components.label(account == null ? "No account" : account.username, "row-title"),
                     Components.label(account == null ? "Sign in to play"
-                        : account.isMicrosoft() ? "Microsoft Account" : "Offline Account", "row-desc")));
+                        : account.isMicrosoft() ? "Microsoft Account"
+                        : account.isElyBy() ? "Ely.by Account" : "Offline Account", "row-desc")));
             identity.setAlignment(Pos.CENTER_LEFT);
             Button manage = Components.btn(account == null ? "Add Account" : "Manage Account", "btn-primary", "btn-small");
             manage.setMaxWidth(Double.MAX_VALUE);
@@ -1382,20 +1427,24 @@ public class HomePage extends BasePage {
                     stats -> Platform.runLater(() -> onStats(stats)), joinServer);
                 mw.gameProcess = proc;
 
+                // Minecraft writes thousands of lines while it starts. One Platform.runLater
+                // per line floods the JavaFX event queue faster than it can drain, and the
+                // whole launcher - its close button included - stops responding. So lines are
+                // collected here and handed over in batches: one hop to the UI thread at a
+                // time, however fast the game is talking.
                 Thread reader = new Thread(() -> {
                     try (var br = new java.io.BufferedReader(
                             new java.io.InputStreamReader(
                                 proc.getInputStream()))) {
                         String line;
                         while ((line = br.readLine()) != null) {
-                            final String l = line;
-                            Platform.runLater(() -> {
-                                appendLog(l);
-                                ConsolePage cp = (ConsolePage) mw.pages.get("console");
-                                if (cp != null) cp.appendLine(l);
-                            });
+                            pendingLog.add(line);
+                            scheduleLogFlush();
                         }
-                    } catch (Exception ignored) {}
+                    } catch (Exception ignored) {
+                    } finally {
+                        scheduleLogFlush();   // whatever is left when the game closes
+                    }
                 });
                 reader.setDaemon(true);
                 reader.start();
@@ -1427,12 +1476,23 @@ public class HomePage extends BasePage {
         try {
             com.google.gson.JsonObject o = new com.google.gson.JsonObject();
             o.addProperty("api", mw.services.baseUrl());
-            String uuid = acct.isMicrosoft() && acct.uuid != null && !acct.uuid.isBlank() ? acct.uuid
+            // The id written here has to be the one the game is started with, or the mod
+            // compares it against mc.player.getUUID(), finds no match and shows no cape. Any
+            // signed-in account - Microsoft or Ely.by - launches with its real UUID; only a
+            // genuinely offline name gets the derived one. Ely.by accounts were falling into
+            // the offline branch, which is why a claimed cape never appeared in game.
+            String uuid = acct.isAuthenticated() && acct.uuid != null && !acct.uuid.isBlank()
+                ? acct.uuid
                 : java.util.UUID.nameUUIDFromBytes(("OfflinePlayer:" + acct.username)
                     .getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
             o.addProperty("uuid", uuid.replace("-", ""));
             String cape = null;
             if (mw.services.linked()) {
+                // Register the id the game is about to use before reading the cape back, so
+                // the backend can answer the mod's lookup for this player and for anyone
+                // else who meets them.
+                try { mw.services.setMinecraftIdentity(uuid, acct.username); }
+                catch (Exception ignored) { }
                 try { cape = mw.services.me().equipped(); } catch (Exception ignored) { }
             }
             o.addProperty("cape", cape);
@@ -1508,7 +1568,62 @@ public class HomePage extends BasePage {
         DiscordRPC.setSelectedProfile(mw.selectedProfile);
     }
 
+    /** Lines read from the game, waiting to be shown. Written by the reader thread. */
+    private final java.util.concurrent.ConcurrentLinkedQueue<String> pendingLog =
+        new java.util.concurrent.ConcurrentLinkedQueue<>();
+    /** True while a flush is already on its way to the UI thread, so only one is queued. */
+    private final java.util.concurrent.atomic.AtomicBoolean logFlushQueued =
+        new java.util.concurrent.atomic.AtomicBoolean();
+
+    /**
+     * Asks the UI thread to show whatever has arrived, unless it has already been asked.
+     * Safe to call from the reader thread for every single line: all but the first call
+     * between flushes cost nothing.
+     */
+    private void scheduleLogFlush() {
+        if (!logFlushQueued.compareAndSet(false, true)) return;
+        Platform.runLater(() -> {
+            logFlushQueued.set(false);
+            flushLog();
+        });
+    }
+
+    /** Drains the queue into the views in one go. Runs on the UI thread. */
+    private void flushLog() {
+        if (pendingLog.isEmpty()) return;
+        StringBuilder batch = new StringBuilder();
+        ConsolePage console = (ConsolePage) mw.pages.get("console");
+        String line;
+        int drained = 0;
+        // A cap keeps one very chatty moment from holding the UI thread: the rest arrives
+        // on the next flush instead.
+        while (drained < 2000 && (line = pendingLog.poll()) != null) {
+            batch.append(line).append('\n');
+            if (console != null) console.appendLine(line);
+            drained++;
+        }
+        if (logArea != null && batch.length() > 0) {
+            logArea.appendText(batch.toString());
+            trimLog();
+        }
+        // More arrived while this ran, or the cap was hit: come back for it.
+        if (!pendingLog.isEmpty()) scheduleLogFlush();
+    }
+
+    /** Keeps the in-page log bounded; an unbounded TextArea slows the UI down on its own. */
+    private void trimLog() {
+        if (logArea == null) return;
+        String text = logArea.getText();
+        final int max = 120_000;
+        if (text.length() <= max) return;
+        int cut = text.indexOf('\n', text.length() - max);
+        logArea.setText(cut < 0 ? text.substring(text.length() - max) : text.substring(cut + 1));
+        logArea.positionCaret(logArea.getLength());
+    }
+
     private void appendLog(String line) {
-        if (logArea != null) logArea.appendText(line + "\n");
+        pendingLog.add(line);
+        if (Platform.isFxApplicationThread()) flushLog();
+        else scheduleLogFlush();
     }
 }

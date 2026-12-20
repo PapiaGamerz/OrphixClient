@@ -6,3 +6,14 @@ pluginManagement {
 	}
 }
 rootProject.name = 'orphix-client'
+
+// This machine's C: drive fills up, and Fabric Loom needs several GB of scratch space for the
+// processed Minecraft jars under the project's build directory. Passing
+// -Dorphix.buildDir=D:/orphix-dev/build moves the whole build tree to another drive. It has to
+// happen here, before the Loom plugin is applied, because Loom reads the build directory then.
+def orphixBuildDir = System.getProperty('orphix.buildDir')
+if (orphixBuildDir) {
+	gradle.beforeProject { project ->
+		project.layout.buildDirectory = project.file("${orphixBuildDir}/${rootProject.name}-mc-build")
+	}
+}

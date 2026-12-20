@@ -347,36 +347,31 @@ public class MainWindow {
         ms.setOnMouseClicked(e ->
             ((AccountPage) pages.get("account")).startMicrosoft("Sign in with Microsoft"));
 
-        TextField name = new TextField();
-        name.setPromptText("Username (3–16 characters)");
-        Button cont = Components.btn("Continue", "btn-primary");
-        HBox field = new HBox(8, name, cont);
-        HBox.setHgrow(name, Priority.ALWAYS);
-        Label err = Components.label("", "row-desc");
-        err.setStyle("-fx-text-fill: #ef4444;");
+        // Offline accounts are gone on purpose: typing a name was enough to start the game,
+        // which is not an account at all. An Ely.by account is free to create and gives a real
+        // verified session, so it takes that place.
+        HBox ely = new HBox(14,
+            Components.icon(Icons.PERSON, 26, "ico-accent"),
+            new VBox(2,
+                Components.label("Ely.by account", "row-title"),
+                Components.label(
+                    "Free to create \u2022 online play, Ely.by skins and capes",
+                    "row-desc")));
+        ely.getStyleClass().add("option-row");
+        ely.setAlignment(Pos.CENTER_LEFT);
+        ely.setMaxWidth(Double.MAX_VALUE);
+        ely.setOnMouseClicked(e -> ((AccountPage) pages.get("account")).startElyBy());
 
-        Runnable doAdd = () -> {
-            String n = name.getText() == null ? "" : name.getText().trim();
-            if (!n.matches("[A-Za-z0-9_]{3,16}")) {
-                err.setText("Use 3–16 letters, numbers or underscores.");
-                return;
-            }
-            accounts.upsert(SavedAccount.offline(n), true);
-            notifyAccountChanged();
-            overlay.toast("Welcome, " + n + "!", false);
-        };
-        cont.setOnAction(e -> doAdd.run());
-        name.setOnAction(e -> doAdd.run());
-
-        VBox off = new VBox(10,
-            Components.label("Offline account", "row-title"),
-            Components.label("Singleplayer only • custom username", "row-desc"),
-            field, err);
+        VBox off = new VBox(6,
+            Components.label("No account yet?", "row-title"),
+            Components.label("Creating one is part of signing in with Ely.by: the page that "
+                + "opens has a Register link, and ORPHIX picks the account up as soon as you "
+                + "allow it.", "row-desc"));
         off.getStyleClass().add("option-row");
         off.setStyle("-fx-cursor: default;");
         off.setMaxWidth(Double.MAX_VALUE);
 
-        VBox content = new VBox(14, head, ms, off);
+        VBox content = new VBox(14, head, ms, ely, off);
         content.setAlignment(Pos.CENTER);
         content.setMaxWidth(500);
         content.setMaxHeight(Region.USE_PREF_SIZE);
@@ -533,7 +528,8 @@ public class MainWindow {
         VBox brandRow = new VBox(5, mark, brandSub);
         brandRow.setAlignment(Pos.CENTER);
         brandRow.setPadding(new Insets(4, 2, 15, 2));
-        brandRow.setOnMouseClicked(e -> switchPage("home"));
+        brandRow.setCursor(Cursor.HAND);
+        brandRow.setOnMouseClicked(e -> showBrandMenu(brandRow));
 
         VBox links = new VBox(4,
             navItem("home", "Home", Icons.PLAY),
@@ -781,14 +777,7 @@ public class MainWindow {
         logo.setAlignment(Pos.CENTER_LEFT);
         logo.setMinWidth(Region.USE_PREF_SIZE);
         logo.setCursor(Cursor.HAND);
-        logo.setOnMouseClicked(e -> overlay.menu(logo, false,
-            Overlay.Item.of(Icons.GEAR,     "Settings", () -> switchPage("settings")),
-            Overlay.Item.of(Icons.GROUP,    "Accounts", () -> switchPage("account")),
-            Overlay.Item.of(Icons.CART,     "Partners", () -> switchPage("partners")),
-            Overlay.Item.of(Icons.TERMINAL, "Console",  () -> switchPage("console")),
-            Overlay.Item.sep(),
-            Overlay.Item.of(Icons.FOLDER,   "Open launcher folder",
-                () -> LauncherConfig.openPath(pm.getDataRoot()))));
+        logo.setOnMouseClicked(e -> showBrandMenu(logo));
 
         // search
         TextField search = new TextField();
@@ -844,9 +833,20 @@ public class MainWindow {
         discord.setOnAction(e -> {
             if (!LauncherConfig.DISCORD_URL.isBlank()) LauncherConfig.openUrl(LauncherConfig.DISCORD_URL);
         });
-        header.getChildren().addAll(searchBox, headerTitle, spacer, discord, mcChip, win);
+        header.getChildren().addAll(logo, searchBox, headerTitle, spacer, discord, mcChip, win);
         WindowChrome.makeDraggable(header, stage);
         return header;
+    }
+
+    private void showBrandMenu(javafx.scene.Node anchor) {
+        overlay.menu(anchor, false,
+            Overlay.Item.of(Icons.GEAR,     "Settings", () -> switchPage("settings")),
+            Overlay.Item.of(Icons.GROUP,    "Accounts", () -> switchPage("account")),
+            Overlay.Item.of(Icons.CART,     "Partners", () -> switchPage("partners")),
+            Overlay.Item.of(Icons.TERMINAL, "Console",  () -> switchPage("console")),
+            Overlay.Item.sep(),
+            Overlay.Item.of(Icons.FOLDER,   "Open launcher folder",
+                () -> LauncherConfig.openPath(pm.getDataRoot())));
     }
 
     // ── account menu ──────────────────────────────────────────────────────────

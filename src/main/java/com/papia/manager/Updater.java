@@ -67,6 +67,10 @@ public final class Updater {
         if (o.has("draft") && o.get("draft").getAsBoolean()) return null;
         if (o.has("prerelease") && o.get("prerelease").getAsBoolean()) return null;
         String version = o.get("tag_name").getAsString().replaceFirst("^[vV]", "");
+        // Only ever move within our own release series. The launcher moved from the 3.x
+        // numbering to the 0.x series, and the old v2.x / v3.x tags are still published:
+        // comparing across series would read those as newer and downgrade in a loop.
+        if (!sameSeries(version, LauncherConfig.VERSION)) return null;
         if (compare(version, LauncherConfig.VERSION) <= 0) return null;
 
         String zipName = "ORPHIX-Launcher-" + version + "-windows.zip";
@@ -92,6 +96,16 @@ public final class Updater {
     }
 
     /** Compares dotted versions numerically ("2.0.10" > "2.0.9"). */
+    /** True when both versions share a leading component, e.g. 0.20 and 0.21. */
+    static boolean sameSeries(String a, String b) {
+        return major(a) == major(b);
+    }
+
+    private static int major(String v) {
+        String[] parts = v.split("[.\\-+]");
+        return parts.length == 0 ? 0 : num(parts[0]);
+    }
+
     public static int compare(String a, String b) {
         String[] x = a.split("[.\\-+]"), y = b.split("[.\\-+]");
         for (int i = 0; i < Math.max(x.length, y.length); i++) {

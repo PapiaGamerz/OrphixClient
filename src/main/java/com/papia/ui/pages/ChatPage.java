@@ -9,6 +9,7 @@ import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -172,6 +173,9 @@ public class ChatPage extends BasePage {
                 });
                 btns.add(join);
             }
+            Button chat = primaryBtn("Chat");
+            chat.setOnAction(e -> { SoundFX.click(); openConversation(fr); });
+            btns.add(chat);
             Button discord = ghostBtn("Discord");
             discord.setOnAction(e -> LauncherConfig.openUrl("https://discord.com/users/" + fr.id()));
             btns.add(discord);
@@ -195,6 +199,123 @@ public class ChatPage extends BasePage {
                 body.getChildren().add(row(o, "Request pending", cancel));
             }
         }
+    }
+
+    // -- conversation ------------------------------------------------------
+
+    private Timeline chatPoll;
+
+    /**
+     * Opens the conversation with one friend.
+     *
+     * <p>Messages are fetched and sent off the UI thread, and the view polls for new ones while
+     * it is open. The poll stops when the window closes, so a conversation left behind cannot
+     * keep the launcher talking to the backend.
+     */
+    private void openConversation(OrphixServices.Friend fr) {
+        VBox box = new VBox(10);
+        box.setPadding(new Insets(20));
+        box.setPrefWidth(460);
+
+        Label title = Components.label(fr.name(), "modal-title");
+        Label sub = Components.label(fr.online() ? "Online" : "Offline", "muted");
+
+        VBox thread = new VBox(6);
+        thread.setPadding(new Insets(4));
+        ScrollPane scroll = new ScrollPane(thread);
+        scroll.setFitToWidth(true);
+        scroll.setPrefHeight(280);
+        scroll.setStyle("-fx-background: transparent; -fx-background-color: transparent;");
+
+        Label state = Components.label("Loading messages\u2026", "muted");
+        thread.getChildren().add(state);
+
+        TextField input = new TextField();
+        input.setPromptText("Write a message\u2026");
+        HBox.setHgrow(input, Priority.ALWAYS);
+        Button send = Components.btn("Send", "btn-primary");
+
+        Button close = Components.btn("Close");
+        close.setOnAction(e -> {
+            if (chatPoll != null) { chatPoll.stop(); chatPoll = null; }
+            mw.overlay.closeModal();
+        });
+
+        // The newest timestamp already shown, so a poll asks only for what is new.
+        long[] newest = {0};
+        java.util.function.Consumer<List<OrphixServices.Message>> append = msgs -> {
+            if (msgs.isEmpty()) return;
+            thread.getChildren().remove(state);
+            for (OrphixServices.Message m : msgs) {
+                thread.getChildren().add(bubble(m, fr));
+                if (m.at() > newest[0]) newest[0] = m.at();
+            }
+            scroll.setVvalue(1.0);
+        };
+
+        Runnable fetch = () -> Thread.ofVirtual().start(() -> {
+            try {
+                List<OrphixServices.Message> msgs = mw.services.messages(fr.id(), newest[0]);
+                Platform.runLater(() -> {
+                    if (msgs.isEmpty() && newest[0] == 0)
+                        state.setText("No messages yet. Say hello.");
+                    else append.accept(msgs);
+                });
+            } catch (Exception ex) {
+                String m = ex.getMessage() == null ? "Could not load messages." : ex.getMessage();
+                Platform.runLater(() -> { if (newest[0] == 0) state.setText(m); });
+            }
+        });
+
+        Runnable doSend = () -> {
+            String text = input.getText() == null ? "" : input.getText().trim();
+            if (text.isEmpty()) return;
+            input.clear();
+            send.setDisable(true);
+            Thread.ofVirtual().start(() -> {
+                try {
+                    OrphixServices.Message sent = mw.services.sendMessage(fr.id(), text);
+                    Platform.runLater(() -> {
+                        send.setDisable(false);
+                        append.accept(List.of(sent));
+                    });
+                } catch (Exception ex) {
+                    String m = ex.getMessage() == null ? "Could not send that message." : ex.getMessage();
+                    Platform.runLater(() -> {
+                        send.setDisable(false);
+                        input.setText(text);          // give the text back rather than losing it
+                        mw.overlay.toast(m, true);
+                    });
+                }
+            });
+        };
+        send.setOnAction(e -> doSend.run());
+        input.setOnAction(e -> doSend.run());
+
+        box.getChildren().addAll(new VBox(2, title, sub), scroll,
+            new HBox(8, input, send), new HBox(Components.hSpacer(), close));
+        mw.overlay.showModal(box, true);
+        input.requestFocus();
+
+        fetch.run();
+        if (chatPoll != null) chatPoll.stop();
+        chatPoll = new Timeline(new KeyFrame(Duration.seconds(5), e -> fetch.run()));
+        chatPoll.setCycleCount(Animation.INDEFINITE);
+        chatPoll.play();
+    }
+
+    /** One message, aligned right when it is ours. */
+    private Node bubble(OrphixServices.Message m, OrphixServices.Friend fr) {
+        Label text = new Label(m.text());
+        text.setWrapText(true);
+        text.setMaxWidth(300);
+        text.setPadding(new Insets(7, 11, 7, 11));
+        text.setStyle(m.mine()
+            ? "-fx-background-color: #56359A; -fx-background-radius: 10; -fx-text-fill: #ffffff;"
+            : "-fx-background-color: #1A1A33; -fx-background-radius: 10; -fx-text-fill: #EAEAF4;");
+        HBox line = new HBox(text);
+        line.setAlignment(m.mine() ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT);
+        return line;
     }
 
     private void act(Button b, Call c, String okMsg) {

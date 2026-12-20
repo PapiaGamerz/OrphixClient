@@ -1,9 +1,14 @@
 package com.papia.ui.pages;
 
+import com.papia.manager.AuthlibInjector;
+import com.papia.manager.ElyByOAuth;
+import com.papia.util.DeepLink;
+import com.papia.manager.ElyByAuth;
 import com.papia.manager.OfficialAuth;
 import com.papia.model.SavedAccount;
 import com.papia.ui.*;
 import com.papia.util.LauncherConfig;
+import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.*;
@@ -145,15 +150,24 @@ public class AccountPage extends BasePage {
         });
         Button more = Components.iconBtn(Icons.MORE, "btn-small");
         more.setOnAction(e -> showMenu(more, a, active));
-        HBox top = new HBox(8, dot, Components.hSpacer(), skins, more);
+
+        // The card was selectable only by clicking it, which nothing on screen said. This is
+        // the same action, spelled out: the chosen account is the one the game launches with.
+        Button use = Components.btn(active ? "Playing as this" : "Play with this", "btn-small");
+        use.setDisable(active);
+        use.setOnAction(e -> chooseAccount(a));
+
+        HBox top = new HBox(8, dot, Components.hSpacer(), use, skins, more);
         top.setAlignment(Pos.CENTER_LEFT);
         top.setPadding(new Insets(12));
         StackPane.setAlignment(top, Pos.TOP_CENTER);
 
         // bottom info
-        HBox badges = new HBox(6, Components.label(a.isMicrosoft() ? "Microsoft" : "Offline", "badge",
-            a.isMicrosoft() ? "badge-ms" : "badge-off"));
-        if (a.isMicrosoft() && !a.isSessionValid())
+        String kind = a.isMicrosoft() ? "Microsoft" : a.isElyBy() ? "Ely.by" : "Offline";
+        String kindStyle = a.isMicrosoft() ? "badge-ms" : a.isElyBy() ? "badge-ms" : "badge-off";
+        HBox badges = new HBox(6, Components.label(kind, "badge", kindStyle));
+        // Both signed-in kinds can go stale, and both say so; an offline account never does.
+        if (a.isAuthenticated() && !a.isSessionValid())
             badges.getChildren().add(Components.label("Session expired", "badge", "badge-warn"));
         String date = DATE.format(Instant.ofEpochMilli(a.addedAt).atZone(ZoneId.systemDefault()));
         VBox text = new VBox(4, Components.label(a.username, "acct-name"), badges,
@@ -190,7 +204,7 @@ public class AccountPage extends BasePage {
         refresh();
         Node n = cardById.get(a.id);
         if (n != null) Anim.pulse(n);
-        mw.overlay.toast("Selected " + a.username, false);
+        mw.overlay.toast("Minecraft will now launch as " + a.username, false);
     }
 
     private void showMenu(Node anchor, SavedAccount a, boolean active) {
@@ -226,39 +240,115 @@ public class AccountPage extends BasePage {
         ms.setAlignment(Pos.CENTER_LEFT);
         ms.setOnMouseClicked(e -> startMicrosoft("Sign in with Microsoft"));
 
-        TextField name = new TextField();
-        name.setPromptText("Username (3–16 characters)");
-        Label err = Components.label("", "row-desc");
-        err.setStyle("-fx-text-fill: #ff6b6b;");
-        Button add = Components.btn("Add", "btn-primary");
-        HBox field = new HBox(8, name, add);
-        HBox.setHgrow(name, Priority.ALWAYS);
-        Runnable doAdd = () -> {
-            String n = name.getText().trim();
-            if (!n.matches("[A-Za-z0-9_]{3,16}")) {
-                err.setText("Use 3–16 letters, numbers or underscores.");
-                return;
-            }
-            mw.accounts.upsert(SavedAccount.offline(n), true);
-            mw.overlay.closeModal();
-            mw.notifyAccountChanged();
-            refresh();
-            mw.overlay.toast("Added offline account " + n, false);
-        };
-        add.setOnAction(e -> doAdd.run());
-        name.setOnAction(e -> doAdd.run());
+        HBox ely = new HBox(14, Components.icon(Icons.PERSON, 26, "ico-accent"),
+            new VBox(2, Components.label("Ely.by account", "row-title"),
+                Components.label("Ely.by sign-in \u2022 online play, Ely.by skins and capes", "row-desc")));
+        ely.getStyleClass().add("option-row");
+        ely.setAlignment(Pos.CENTER_LEFT);
+        ely.setOnMouseClicked(e -> startElyBy());
 
-        VBox off = new VBox(10, Components.label("Offline account", "row-title"),
-            Components.label("Singleplayer only • custom username", "row-desc"), field, err);
+        // The offline option is gone: a typed name was never an account, and an Ely.by
+        // account is free, so nothing is lost by requiring a real sign-in.
+        VBox off = new VBox(6,
+            Components.label("No account yet?", "row-title"),
+            Components.label("Creating one is part of signing in with Ely.by: the page that "
+                + "opens has a Register link, and ORPHIX picks the account up as soon as you "
+                + "allow it.", "row-desc"));
         off.getStyleClass().add("option-row");
         off.setStyle("-fx-cursor: default;");
 
         Button close = Components.btn("Close");
         close.setOnAction(e -> mw.overlay.closeModal());
-        box.getChildren().addAll(Components.label("Add an account", "modal-title"), sub, ms, off,
+        box.getChildren().addAll(Components.label("Add an account", "modal-title"), sub, ms, ely, off,
             new HBox(Components.hSpacer(), close));
         mw.overlay.showModal(box, true);
-        name.requestFocus();
+    }
+
+    // ── Ely.by sign-in (Yggdrasil, authserver.ely.by) ───────────────
+
+    /**
+     * Signs in to Ely.by. The password lives in the field and in the one request that exchanges
+     * it for a token pair; it is never saved, and a username on its own is refused rather than
+     * being turned into an offline account that merely looks signed in.
+     */
+    public void startElyBy() {
+        String base = mw.services.baseUrl();
+        if (base == null || base.isBlank()) {
+            mw.overlay.toast("Set the ORPHIX services address in Settings first.", true);
+            return;
+        }
+
+        ElyByOAuth.Pending pending = ElyByOAuth.begin(base);
+
+        VBox box = new VBox(12);
+        box.setPadding(new Insets(26));
+        box.setPrefWidth(430);
+
+        Label busy = Components.label("Opening ely.by in your browser\u2026", "muted");
+        busy.setWrapText(true);
+        Label err = Components.label("", "row-desc");
+        err.setStyle("-fx-text-fill: #ff6b6b;");
+        err.setWrapText(true);
+
+        java.util.concurrent.atomic.AtomicBoolean cancelled =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
+        Button again = Components.btn("Open the page again", "btn-small");
+        again.setOnAction(e -> LauncherConfig.openUrl(pending.url()));
+
+        Button cancel = Components.btn("Cancel");
+        cancel.setOnAction(e -> { cancelled.set(true); mw.overlay.closeModal(); });
+
+        box.getChildren().addAll(
+            Components.label("Sign in with Ely.by", "modal-title"),
+            Components.label("Your browser is opening the official ely.by sign-in page. "
+                + "Sign in or create an account there, then allow ORPHIX access. "
+                + "You are never asked for your Ely.by password here.", "muted"),
+            busy, err, again,
+            new HBox(10, Components.hSpacer(), cancel));
+        mw.overlay.showModal(box, true);
+
+        LauncherConfig.openUrl(pending.url());
+
+        // Polled rather than handed back through the browser, so the player is never asked to
+        // open anything: the moment they allow access on ely.by, this picks the account up.
+        Thread worker = new Thread(() -> {
+            long end = System.currentTimeMillis() + 10 * 60_000;
+            Platform.runLater(() -> busy.setText("Waiting for the ely.by sign-in\u2026"));
+            try {
+                while (!cancelled.get() && System.currentTimeMillis() < end) {
+                    ElyByOAuth.Redeemed r = ElyByOAuth.poll(base, pending.session());
+                    if (r != null) {
+                        if (cancelled.get()) return;
+                        SavedAccount acc = r.account();
+                        Platform.runLater(() -> {
+                            mw.accounts.upsert(acc, true);
+                            mw.overlay.closeModal();
+                            mw.notifyAccountChanged();
+                            refresh();
+                            mw.overlay.toast("Signed in to Ely.by as " + acc.username, false);
+                        });
+                        // Wanted before the first launch, not during it.
+                        try { AuthlibInjector.ensure(); } catch (Exception ignored) { }
+                        return;
+                    }
+                    Thread.sleep(2000);
+                }
+                if (!cancelled.get()) Platform.runLater(() -> {
+                    busy.setText("");
+                    err.setText("The ely.by sign-in timed out. Press Cancel and try again.");
+                });
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+            } catch (Exception ex) {
+                if (cancelled.get()) return;
+                String m = ex.getMessage() == null ? "Ely.by sign-in failed." : ex.getMessage();
+                Platform.runLater(() -> { err.setText(m); busy.setText(""); });
+            }
+        }, "orphix-elyby-poll");
+        // Never keep the launcher alive on account of a sign-in.
+        worker.setDaemon(true);
+        worker.start();
     }
 
     // ── Microsoft sign-in (official Minecraft login.live.com flow) ────────────

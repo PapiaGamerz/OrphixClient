@@ -1,6 +1,5 @@
 package com.orphix.client.screen;
 
-import com.mojang.realmsclient.RealmsMainScreen;
 import com.orphix.client.OrphixClient;
 import com.orphix.client.OrphixConfig;
 import net.fabricmc.loader.api.FabricLoader;
@@ -9,7 +8,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.advancements.AdvancementsScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
-import net.minecraft.client.gui.screens.StatsScreen;
+import net.minecraft.client.gui.screens.achievement.StatsScreen;
 import net.minecraft.network.chat.Component;
 
 import static com.orphix.client.screen.OrphixUi.*;
@@ -52,10 +51,9 @@ public class OrphixPauseScreen extends Screen {
             () -> minecraft.gui.setScreen(new StatsScreen(this, minecraft.player.getStats()))));
         y += bh + gap;
 
-        addRenderableWidget(new OrphixButton(left, y, halfW, bh, "Options",
+        // 26.4 removed the Open-to-LAN screen, so Options takes the whole row.
+        addRenderableWidget(new OrphixButton(left, y, bw, bh, "Options",
             () -> minecraft.gui.setScreen(new OptionsScreen(this, minecraft.options))));
-        addRenderableWidget(new OrphixButton(left + halfW + 6, y, halfW, bh, "Open to LAN",
-            () -> minecraft.gui.setScreen(new net.minecraft.client.gui.screens.ShareToLanScreen(this))));
         y += bh + gap;
 
         addRenderableWidget(new OrphixButton(left, y, bw, bh, "🌐  MULTIPLAYER",
@@ -64,20 +62,10 @@ public class OrphixPauseScreen extends Screen {
 
         addRenderableWidget(new OrphixButton(left, y, bw, bh, "❌  DISCONNECT",
             () -> {
-                boolean singleplayer = minecraft.isLocalServer();
-                boolean realms = !singleplayer && minecraft.getCurrentServer() != null
-                    && minecraft.getCurrentServer().isRealm();
-                minecraft.level.disconnect();
-                if (singleplayer) {
-                    minecraft.disconnect(new net.minecraft.client.gui.screens.GenericMessageScreen(
-                        Component.translatable("menu.savingLevel")));
-                } else if (realms) {
-                    minecraft.disconnect();
-                    minecraft.gui.setScreen(new RealmsMainScreen(new OrphixMenuScreen()));
-                } else {
-                    minecraft.disconnect();
-                    minecraft.gui.setScreen(new JoinMultiplayerScreen(new OrphixMenuScreen()));
-                }
+                // 26.4 folded the save-and-quit sequence into one call: it disconnects the level,
+                // shows the right progress screen and returns to the title screen, which the
+                // ORPHIX screen swap then turns into the ORPHIX home.
+                minecraft.disconnectFromWorld(Component.translatable("menu.savingLevel"));
             }));
 
         showModPanel = width > 600;
@@ -159,11 +147,9 @@ public class OrphixPauseScreen extends Screen {
 
         OrphixConfig c = OrphixConfig.get();
         String[][] mods = {
-            {"Armor Status", "Show armor durability", c.armorHud ? "ON" : "OFF"},
             {"FPS Counter", "Display FPS", c.hudFps ? "ON" : "OFF"},
             {"Coordinates", "Show position", c.hudCoords ? "ON" : "OFF"},
             {"Voice Chat", "Talk with players", c.voiceEnabled ? "ON" : "OFF"},
-            {"Emotes", "Express yourself", c.emotesEnabled ? "ON" : "OFF"},
         };
 
         int cardW = (modW - 36) / 2;

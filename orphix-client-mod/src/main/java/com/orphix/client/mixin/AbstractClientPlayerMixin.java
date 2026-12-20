@@ -6,7 +6,9 @@ import com.orphix.client.cosmetic.Cosmetics;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
+import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.core.ClientAsset;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.PlayerSkin;
@@ -27,7 +29,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public class AbstractClientPlayerMixin {
 
     @Unique private static volatile ClientAsset.Texture orphix$localSkin;
-    @Unique private static volatile PlayerSkin.Model orphix$localModel;
+    @Unique private static volatile PlayerModelType orphix$localModel;
     @Unique private static final AtomicBoolean orphix$localLoaded = new AtomicBoolean(false);
 
     @Inject(method = "getSkin", at = @At("RETURN"), cancellable = true)
@@ -38,7 +40,7 @@ public class AbstractClientPlayerMixin {
         ClientAsset.Texture body = s.body();
         ClientAsset.Texture cape = s.cape();
         ClientAsset.Texture elytra = s.elytra();
-        PlayerSkin.Model model = s.model();
+        PlayerModelType model = s.model();
         boolean changed = false;
 
         Minecraft mc = Minecraft.getInstance();
@@ -79,11 +81,11 @@ public class AbstractClientPlayerMixin {
             mc.execute(() -> {
                 try {
                     NativeImage img = NativeImage.read(new ByteArrayInputStream(png));
-                    DynamicTexture dt = new DynamicTexture(img);
                     Identifier id = Identifier.fromNamespaceAndPath("orphix", "local_skin");
-                    mc.getTextureManager().register(id, dt);
+                    mc.getTextureManager().registerProvider(id, new ExternalTextureProvider(
+                        TextureResources.from2dImage(id::toString, img)));
                     orphix$localSkin = new ClientAsset.ResourceTexture(id);
-                    orphix$localModel = isSlim ? PlayerSkin.Model.SLIM : PlayerSkin.Model.WIDE;
+                    orphix$localModel = isSlim ? PlayerModelType.SLIM : PlayerModelType.WIDE;
                     OrphixClient.LOG.info("Local skin loaded ({})", isSlim ? "slim" : "classic");
                 } catch (Exception e) {
                     OrphixClient.LOG.warn("Could not load local skin", e);

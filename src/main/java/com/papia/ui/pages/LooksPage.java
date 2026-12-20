@@ -1,6 +1,8 @@
 package com.papia.ui.pages;
 
 import com.papia.model.SavedAccount;
+import com.papia.manager.ElyBySkins;
+import com.papia.model.SavedAccount;
 import com.papia.services.OrphixServices;
 import com.papia.ui.*;
 import com.papia.util.LauncherConfig;
@@ -10,6 +12,7 @@ import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.Tooltip;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
@@ -89,7 +92,16 @@ public class LooksPage extends BasePage {
         skinStatus = new Label();
         skinStatus.setWrapText(true);
         skinStatus.setStyle("-fx-font-size: 12px;");
-        FlowPane skinBtns = new FlowPane(8, 8, choose, applyBtn, resetBtn, web);
+        // Ely.by skin management. Both only mean anything for an Ely.by account, so they are
+        // disabled rather than hidden: the player can see the feature exists and why it is off.
+        elySkinBtn = ghostBtn("ELY.BY SKIN");
+        elySkinBtn.setOnAction(e -> openElyProfile());
+        elyRefreshBtn = ghostBtn("Refresh Ely.by Skin");
+        elyRefreshBtn.setOnAction(e -> refreshElySkin(true));
+        updateElyButtons();
+
+        FlowPane skinBtns = new FlowPane(8, 8, choose, applyBtn, resetBtn, web,
+            elySkinBtn, elyRefreshBtn);
         VBox skinCard = new VBox(8, skinTitle, skinSub, skinBtns, skinStatus);
         skinCard.setPadding(new Insets(14));
         skinCard.setStyle(CARD);
@@ -262,6 +274,81 @@ public class LooksPage extends BasePage {
         skinStatus.setStyle("-fx-font-size: 12px; -fx-text-fill: " + (ok ? "#4ade80" : "#ff6b6b") + ";");
     }
 
+    // ── Ely.by skins ─────────────────────────────────────────
+
+    private Button elySkinBtn, elyRefreshBtn;
+
+    private SavedAccount elyAccount() {
+        SavedAccount a = mw.accounts.active();
+        return a != null && a.isElyBy() ? a : null;
+    }
+
+    /** Greys the Ely.by buttons out unless an Ely.by account is the active one. */
+    private void updateElyButtons() {
+        boolean on = elyAccount() != null;
+        if (elySkinBtn != null) {
+            elySkinBtn.setDisable(!on);
+            elySkinBtn.setTooltip(on ? null
+                : new Tooltip("Sign in with an Ely.by account to manage its skin."));
+        }
+        if (elyRefreshBtn != null) elyRefreshBtn.setDisable(!on);
+    }
+
+    /**
+     * Opens the account's own Ely.by page, where skins are uploaded.
+     *
+     * <p>The launcher never asks for an Ely.by password and never uploads a skin itself: that
+     * belongs on ely.by, and the launcher only reads the result back.
+     */
+    private void openElyProfile() {
+        SavedAccount a = elyAccount();
+        if (a == null) return;
+        String link = a.profileLink != null && !a.profileLink.isBlank()
+            ? a.profileLink : ElyBySkins.profileFallback(a.username);
+        LauncherConfig.openUrl(link);
+        mw.overlay.toast("Change your skin on ely.by, then press Refresh Ely.by Skin.", false);
+    }
+
+    /**
+     * Reads the account's current skin from Ely.by and shows it on the model.
+     *
+     * @param announce true when the user asked, so the result is worth a message
+     */
+    private void refreshElySkin(boolean announce) {
+        SavedAccount a = elyAccount();
+        if (a == null) return;
+        if (announce) mw.overlay.toast("Checking ely.by for your skin\u2026", false);
+
+        Thread worker = new Thread(() -> {
+            try {
+                ElyBySkins.Textures t = ElyBySkins.fetch(a.username, announce);
+                if (t == null || t.skinUrl() == null) {
+                    if (announce) Platform.runLater(() ->
+                        mw.overlay.toast("That Ely.by account has no skin set yet.", false));
+                    return;
+                }
+                javafx.scene.image.Image img = new javafx.scene.image.Image(t.skinUrl(), false);
+                if (img.isError()) throw new java.io.IOException("The skin image could not be read.");
+
+                Platform.runLater(() -> {
+                    if (viewer == null) return;
+                    // The model is kept, not replaced by a picture: the slim flag comes from
+                    // Ely.by so the arms stay the right width.
+                    viewer.setSkin(new SkinTools.Skin(img, t.slim()));
+                    if (announce) mw.overlay.toast("Skin updated from ely.by.", false);
+                });
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+            } catch (Exception ex) {
+                if (!announce) return;
+                String m = ex.getMessage() == null ? "Could not reach ely.by." : ex.getMessage();
+                Platform.runLater(() -> mw.overlay.toast(m, true));
+            }
+        }, "orphix-ely-skin");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
     // ── cape ──────────────────────────────────────────────────────────────
 
     private void refreshCape() {
@@ -337,6 +424,30 @@ public class LooksPage extends BasePage {
         });
     }
 
+    /**
+     * Loads the cape texture off the UI thread and hands it to the 3D viewer.
+     *
+     * <p>A failure here is silent on purpose: the cape is decoration on a page that works
+     * without it, and the card beside the model already reports anything that matters about
+     * the account.
+     */
+    private void showCapeOnModel(OrphixServices.Cape cape) {
+        if (viewer == null) return;
+        if (cape == null || cape.textureUrl() == null || cape.textureUrl().isBlank()) {
+            viewer.setCape(null);
+            return;
+        }
+        String url = cape.textureUrl();
+        int token = capeToken;
+        Thread.ofVirtual().start(() -> {
+            try {
+                javafx.scene.image.Image img = new javafx.scene.image.Image(url, false);
+                if (img.isError()) return;
+                Platform.runLater(() -> { if (token == capeToken && viewer != null) viewer.setCape(img); });
+            } catch (Exception ignored) { }
+        });
+    }
+
     private void renderLinked(OrphixServices.Me me) {
         OrphixServices.Cape cape = me.capes().stream()
             .filter(c -> "orphix_founder".equals(c.id())).findFirst()
@@ -355,6 +466,11 @@ public class LooksPage extends BasePage {
 
         HBox preview = new HBox(18, capePreview(cape), steps(true, me.member(), owned, equipped));
         preview.setAlignment(Pos.CENTER_LEFT);
+
+        // Put the cape on the character the page is already showing. Only when it is actually
+        // equipped: owning one and wearing it are different things, and the model should match
+        // what the player would look like in game.
+        showCapeOnModel(equipped ? cape : null);
 
         FlowPane actions = new FlowPane(8, 8);
         if (!me.member()) {
@@ -376,14 +492,21 @@ public class LooksPage extends BasePage {
             claim.setOnAction(e -> run(claim, () -> {
                 mw.services.claimCape(cape.id());
                 mw.services.equipCape(cape.id());
-                Platform.runLater(() -> { mw.overlay.toast("You have claimed a cape! The ORPHIX Cape is unlocked and equipped.", false); refreshCape(); });
+                Platform.runLater(() -> {
+                    mw.overlay.toast("You have claimed a cape! The ORPHIX Cape is unlocked and equipped.", false);
+                    refreshCape();
+                    // The home preview reads the same entitlement, so tell it to look again;
+                    // otherwise a cape claimed here stayed invisible on the home screen until
+                    // the launcher was restarted.
+                    mw.notifyAccountChanged();
+                });
             }));
             actions.getChildren().add(claim);
         } else if (owned) {
             Button equip = equipped ? ghostBtn("Unequip") : primaryBtn("Equip");
             equip.setOnAction(e -> run(equip, () -> {
                 mw.services.equipCape(equipped ? null : cape.id());
-                Platform.runLater(this::refreshCape);
+                Platform.runLater(() -> { refreshCape(); mw.notifyAccountChanged(); });
             }));
             actions.getChildren().add(equip);
         }

@@ -5,6 +5,7 @@
   "client": [
     "AbstractClientPlayerMixin",
     "PlayerBadgeMixin",
+    "PlayerHealthTagMixin",
     "OwnNameplateMixin",
     "CameraMixin",
     "LoadingOverlayMixin",

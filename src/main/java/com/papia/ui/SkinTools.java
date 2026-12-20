@@ -20,7 +20,7 @@ public final class SkinTools {
     public static final class Skin {
         public final Image image;
         public final boolean slim;
-        Skin(Image image, boolean slim) { this.image = image; this.slim = slim; }
+        public Skin(Image image, boolean slim) { this.image = image; this.slim = slim; }
     }
 
     // ── Storage ───────────────────────────────────────────────────────────────
@@ -133,8 +133,72 @@ public final class SkinTools {
                 Skin ms = mojang(mw, a.uuid);
                 if (ms != null) return ms;
             }
+            // An Ely.by account has its skin on Ely.by, not on Mojang's servers. Without this
+            // every Ely.by player was shown Steve however their account actually looks.
+            if (a.isElyBy() && a.username != null && !a.username.isBlank()) {
+                Skin ely = elyBy(a.username);
+                if (ely != null) return ely;
+            }
         }
         return steve(mw);
+    }
+
+    /**
+     * Crops the head out of a skin, hat layer included, scaled up without smoothing.
+     *
+     * <p>Ely.by serves skins but renders no avatars, and the Mojang-backed head renderers only
+     * know Mojang nicknames, so an Ely.by-only account had nothing to show. The head is the
+     * 8x8 block at (8,8) with the hat overlaid from (40,8).
+     */
+    public static Image headFromSkin(Image skin, int px) {
+        if (skin == null || skin.isError()) return null;
+        PixelReader pr = skin.getPixelReader();
+        if (pr == null) return null;
+
+        // Skins are 64 wide; a 64x32 legacy skin still has the head in the same place.
+        double scale = skin.getWidth() / 64.0;
+        if (scale <= 0) return null;
+        int s8 = (int) Math.round(8 * scale);
+
+        WritableImage head = new WritableImage(s8, s8);
+        PixelWriter pw = head.getPixelWriter();
+        int hx = (int) Math.round(8 * scale), hy = (int) Math.round(8 * scale);
+        int ox = (int) Math.round(40 * scale);
+
+        for (int y = 0; y < s8; y++) {
+            for (int x = 0; x < s8; x++) {
+                javafx.scene.paint.Color base = pr.getColor(hx + x, hy + y);
+                // The hat layer sits on top wherever it is not transparent.
+                if (ox + x < skin.getWidth()) {
+                    javafx.scene.paint.Color hat = pr.getColor(ox + x, hy + y);
+                    if (hat.getOpacity() > 0.1) base = hat;
+                }
+                pw.setColor(x, y, base);
+            }
+        }
+        return upscale(head, Math.max(1, px / s8));
+    }
+
+    /** The head Ely.by holds for a nickname, ready for an avatar, or null. */
+    public static Image elyByHead(String username, int px) {
+        Skin s = elyBy(username);
+        return s == null ? null : headFromSkin(s.image, px);
+    }
+
+    /** The skin Ely.by holds for a nickname, with its model, or null when there is none. */
+    public static Skin elyBy(String username) {
+        try {
+            com.papia.manager.ElyBySkins.Textures t =
+                com.papia.manager.ElyBySkins.fetch(username, false);
+            if (t == null || t.skinUrl() == null) return null;
+            Image img = new Image(t.skinUrl(), false);
+            return img.isError() ? null : new Skin(img, t.slim());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** Skin of a Microsoft account from sessionserver (public, no token); cached for offline use. */

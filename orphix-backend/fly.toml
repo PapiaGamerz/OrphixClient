@@ -1,0 +1,52 @@
+# Fly.io deployment for the ORPHIX backend.
+#
+# Chosen because it gives a public HTTPS endpoint without the operator needing an IPv4 address
+# or an open port at home, and because a shared IPv4 costs nothing. Render, Koyeb and Google
+# Cloud Run work the same way from the same Dockerfile.
+#
+# Deploy:
+#   fly launch --no-deploy            # once, to create the app
+#   fly secrets set ORPHIX_TOKEN_KEY=... DISCORD_CLIENT_SECRET=... CURSEFORGE_API_KEY=...
+#   fly volumes create orphix_data --size 1
+#   fly deploy
+#
+# Secrets are set with "fly secrets", never written in this file: this file is committed.
+
+app = "orphix-backend"
+primary_region = "sin"          # Singapore, the closest region to Bangladesh
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  ORPHIX_PUBLIC_URL = "https://orphix.bond"
+  ORPHIX_DB = "/var/lib/orphix/orphix.db"
+  DISCORD_GUILD_ID = "1580269569816403980"
+  DISCORD_INVITE_URL = "https://discord.gg/2SSs3aBMWQ"
+
+[[mounts]]
+  source = "orphix_data"
+  destination = "/var/lib/orphix"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "suspend"
+  auto_start_machines = true
+  # One machine always ready: the launcher's heartbeat should not wait on a cold start.
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "20s"
+    interval = "30s"
+    method = "GET"
+    path = "/v1/health"
+    timeout = "5s"
+
+# Voice relay. UDP needs a dedicated IP, so this is commented out until voice is wanted
+# in production; the HTTP API above works without it.
+# [[services]]
+#   protocol = "udp"
+#   internal_port = 8081
+#   [[services.ports]]
+#     port = 8081

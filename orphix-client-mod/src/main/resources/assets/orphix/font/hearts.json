@@ -1,0 +1,11 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "orphix:font/hearts.png",
+      "ascent": 8,
+      "height": 9,
+      "chars": ["\ue100\ue101\ue102"]
+    }
+  ]
+}

@@ -128,7 +128,64 @@ public final class Components {
     }
 
     public static StackPane avatar(SavedAccount a, double size) {
-        return avatar(a.uuid, a.username, a.isMicrosoft(), size);
+        // An Ely.by account's head comes from Ely.by, by nickname. Passing its UUID to the
+        // Mojang-backed renderers only ever produced Steve, because Mojang has never heard
+        // of it.
+        if (a != null && a.isElyBy() && a.username != null && !a.username.isBlank())
+            return elyAvatar(a.username, size);
+        return avatar(a == null ? null : a.uuid, a == null ? null : a.username,
+            a != null && a.isMicrosoft(), size);
+    }
+
+    /**
+     * The avatar for an Ely.by account: its skin is fetched and the head cropped out, because
+     * Ely.by renders no avatars and the Mojang-backed renderers do not know its nicknames.
+     * The initial stays visible until the head arrives, and stays if it never does.
+     */
+    private static StackPane elyAvatar(String username, double size) {
+        StackPane p = avatarFrom(List.of(), username, size);
+        ImageView iv = (ImageView) p.getChildren().get(1);
+        Node letter = p.getChildren().get(0);
+        int px = (int) Math.round(size * 2);
+
+        Thread t = new Thread(() -> {
+            Image head = SkinTools.elyByHead(username, px);
+            if (head == null) return;
+            javafx.application.Platform.runLater(() -> {
+                iv.setImage(head);
+                letter.setVisible(false);
+            });
+        }, "orphix-ely-avatar");
+        t.setDaemon(true);
+        t.start();
+        return p;
+    }
+
+    /** Builds the avatar tile from an explicit list of sources. */
+    private static StackPane avatarFrom(List<String> urls, String username, double size) {
+        StackPane p = new StackPane();
+        p.getStyleClass().add("avatar");
+        p.setMinSize(size, size);
+        p.setPrefSize(size, size);
+        p.setMaxSize(size, size);
+
+        String initial = username == null || username.isBlank() ? "?" : username.substring(0, 1).toUpperCase();
+        Label letter = label(initial, "avatar-letter");
+        letter.setStyle("-fx-font-size: " + (int) (size * 0.45) + "px;");
+
+        ImageView iv = new ImageView();
+        iv.setFitWidth(size);
+        iv.setFitHeight(size);
+        iv.setSmooth(false);
+
+        Rectangle clip = new Rectangle(size, size);
+        clip.setArcWidth(size * 0.5);
+        clip.setArcHeight(size * 0.5);
+        p.setClip(clip);
+
+        p.getChildren().addAll(letter, iv);
+        loadInto(iv, urls, letter);
+        return p;
     }
 
     public static StackPane avatar(String uuid, String username, boolean ms, double size) {
