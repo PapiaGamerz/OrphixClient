@@ -73,7 +73,7 @@ jobs:
           gh release create "v$v" `
             "dist/ORPHIX-Launcher-$v-windows.zip" `
             "dist/ORPHIX-Launcher-$v-windows.zip.sha256" `
-            "dist/Orfix Launcher/Orfix Launcher.exe" `
+            "dist/ORPHIX Launcher/ORPHIX Launcher.exe" `
             "dist/ORPHIX-Launcher-Setup.exe" `
             "dist/ORPHIX-Client-Setup.exe" `
             --target "${{ github.sha }}" --latest `

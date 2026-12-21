@@ -34,7 +34,7 @@ New-Item -ItemType Directory $inDir | Out-Null
 Copy-Item (Join-Path $build "orphix-client-$jarVersion.jar") $inDir
 
 # 2) app image with a trimmed Java runtime
-$appName = 'Orfix Launcher'
+$appName = 'ORPHIX Launcher'
 $image = Join-Path $Out $appName
 if (Test-Path $image) { Remove-Item $image -Recurse -Force }
 $modules = 'java.base,java.desktop,java.naming,java.net.http,java.scripting,java.security.jgss,java.sql,' +
@@ -50,7 +50,6 @@ jpackage --type app-image `
     --input $inDir `
     --main-jar "orphix-client-$jarVersion.jar" `
     --main-class com.papia.Main `
-    --add-launcher "ORPHIX Launcher=$(Join-Path $root 'scripts\orphix-compat-launcher.properties')" `
     --add-modules $modules `
     --jlink-options '--strip-debug --no-header-files --no-man-pages --compress=zip-6' `
     --java-options '-Xms64m' `

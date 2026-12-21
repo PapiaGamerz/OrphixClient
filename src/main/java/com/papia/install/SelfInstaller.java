@@ -23,7 +23,7 @@ import java.util.function.DoubleConsumer;
 public final class SelfInstaller {
 
     public static final String APP_NAME = "ORPHIX Client";
-    public static final String EXE_NAME = "Orfix Launcher.exe";
+    public static final String EXE_NAME = "ORPHIX Launcher.exe";
     public static final String MARKER = "orphix-installed.marker";
     public static final String DASHBOARD = "https://orphix.bond";
     /** Publisher shown in Windows Apps and file properties. */
