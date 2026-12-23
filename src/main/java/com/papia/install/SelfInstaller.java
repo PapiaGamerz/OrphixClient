@@ -45,6 +45,9 @@ public final class SelfInstaller {
 
     /** True when this packaged copy still has to be installed (no marker next to the exe). */
     public static boolean needsInstall() {
+        // Windows only: on macOS installing is dragging the .app into Applications,
+        // so the Setup wizard must never appear there.
+        if (!com.papia.util.Os.isWindows()) return false;
         Path dir = appDir();
         return dir != null && !Files.exists(dir.resolve(MARKER));
     }
@@ -58,6 +61,7 @@ public final class SelfInstaller {
 
     /** Install folder from the Apps registration, or null when ORPHIX Client is not installed. */
     public static String installedLocation() {
+        if (!com.papia.util.Os.isWindows()) return null;   // registry is Windows-only
         try {
             Process p = new ProcessBuilder("reg", "query", regKey(), "/v", "InstallLocation")
                 .redirectErrorStream(true).start();

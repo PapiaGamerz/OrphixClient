@@ -249,7 +249,7 @@ public class MainWindow {
                 Platform.runLater(() -> {
                     if (r == null) {
                         overlay.toast("ORPHIX is up to date (v" + LauncherConfig.VERSION + ")", false);
-                    } else if (!com.papia.manager.Updater.canSelfUpdate() || (r.zipUrl() == null && r.exeUrl() == null)) {
+                    } else if (!com.papia.manager.Updater.canSelfUpdate() || !r.hasPlatformAsset()) {
                         overlay.toast("ORPHIX " + r.version() + " is available on GitHub.", false);
                     } else if (gameProcess != null && gameProcess.isAlive()) {
                         overlay.toast("ORPHIX " + r.version() + " is available: it installs the next time ORPHIX starts.", false);
@@ -282,13 +282,15 @@ public class MainWindow {
         Thread.ofVirtual().start(() -> {
             try {
                 java.nio.file.Path updatesDir = pm.getDataRoot().resolve("updates");
-                if (r.zipUrl() != null) {
+                if (r.zipUrl() != null || r.dmgUrl() != null) {
                     com.papia.manager.Updater.downloadAndStage(r, updatesDir, progressCb);
                 } else {
                     com.papia.manager.Updater.downloadAndStageExe(r, updatesDir, progressCb);
                 }
                 Platform.runLater(() -> {
-                    status.setText("Restarting ORPHIX...");
+                    status.setText(com.papia.util.Os.isMac()
+                        ? "Drag ORPHIX Launcher into Applications to finish updating."
+                        : "Restarting ORPHIX...");
                     DiscordRPC.shutdown();
                     Platform.exit();
                     System.exit(0);

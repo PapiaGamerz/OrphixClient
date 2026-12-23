@@ -1,6 +1,7 @@
 package com.papia.manager;
 
 import com.papia.util.HttpUtil;
+import com.papia.util.Os;
 
 import java.io.*;
 import java.nio.file.*;
@@ -93,7 +94,7 @@ public class JavaManager {
     private String downloadJava(int major, Path target, Consumer<String> onStatus) throws Exception {
         String os   = osName();
         String arch = archName();
-        boolean zip = System.getProperty("os.name").toLowerCase().contains("win");
+        boolean zip = Os.isWindows();   // Adoptium ships .zip on Windows, .tar.gz on macOS/Linux
 
         Files.createDirectories(runtimeDir);
         Path archive = runtimeDir.resolve("java-" + major + (zip ? ".zip" : ".tar.gz"));
@@ -162,7 +163,7 @@ public class JavaManager {
     /** Search dir recursively for a java executable inside a "bin" folder. */
     public static String findBin(Path dir) {
         if (!Files.exists(dir)) return null;
-        String exe = System.getProperty("os.name").toLowerCase().contains("win") ? "java.exe" : "java";
+        String exe = Os.javaExeName();
         try {
             return Files.walk(dir)
                     .filter(p -> p.getFileName().toString().equals(exe)
@@ -175,17 +176,10 @@ public class JavaManager {
         }
     }
 
-    private static String osName() {
-        String os = System.getProperty("os.name").toLowerCase();
-        if (os.contains("win"))   return "windows";
-        if (os.contains("mac"))   return "mac";
-        return "linux";
-    }
-
-    private static String archName() {
-        String arch = System.getProperty("os.arch").toLowerCase();
-        return arch.contains("aarch64") || arch.contains("arm64") ? "aarch64" : "x64";
-    }
+    // Adoptium os/arch for this exact machine: Apple Silicon is mac/aarch64, so the
+    // game never runs an Intel runtime under Rosetta.
+    private static String osName() { return Os.adoptiumOs(); }
+    private static String archName() { return Os.adoptiumArch(); }
 
     private static void runCommand(String... cmd) throws Exception {
         Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();

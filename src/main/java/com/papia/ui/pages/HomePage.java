@@ -753,10 +753,7 @@ public class HomePage extends BasePage {
     private void bringGameToFront() {
         if (mw.gameProcess == null || !mw.gameProcess.isAlive()) return;
         try {
-            long pid = mw.gameProcess.pid();
-            new ProcessBuilder("powershell", "-NoProfile", "-Command",
-                "(New-Object -ComObject WScript.Shell).AppActivate(" + pid + ")")
-                .redirectErrorStream(true).start();
+            com.papia.util.Os.bringProcessToFront(mw.gameProcess.pid());
         } catch (Exception ignored) {}
     }
 
@@ -807,8 +804,10 @@ public class HomePage extends BasePage {
         strip.setPrefWrapLength(900);
 
         strip.getChildren().addAll(
-            sectionChip("Wardrobe", "Customize your skin", Icons.WARDROBE, "wardrobe", "#7c3aed", "#35106e"),
             sectionChip("Mods", "Enhance your game", Icons.EXTENSION, "mods", "#176bd1", "#102b64"),
+            sectionChip("Settings", "Configure the launcher", Icons.GEAR, "settings", "#7c3aed", "#35106e"),
+            sectionChip("Profiles", "Manage game instances", Icons.FOLDER, "profiles", "#208de1", "#0c2e70"),
+            sectionChip("Wardrobe", "Customize your skin", Icons.WARDROBE, "wardrobe", "#7c3aed", "#35106e"),
             sectionChip("Shaders", "Graphics packs", Icons.SHADER, "shaders", "#d89216", "#4c2812"),
             sectionChip("Cosmetics", "Show your style", Icons.EMOJI, "looks", "#c02bba", "#4e155c"),
             sectionChip("Servers", "Join multiplayer", Icons.SERVER, "servers", "#08b981", "#0b3a43"),

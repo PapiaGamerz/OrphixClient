@@ -293,5 +293,72 @@ public final class Theme {
 .lightweight .wardrobe-item-equipped { -fx-effect: none; }
 .lightweight .explore-card { -fx-effect: none; }
 .lightweight .explore-card:hover { -fx-effect: none; }
+/* ===== ORPHIX premium polish: violet/graphite, blocky cube edges =====
+   Sharper corners, a lit top bevel and a hard bottom edge make every control
+   read like a Minecraft block face instead of a soft web pill. This layer
+   overrides the base styles above; layout and behaviour are unchanged. */
+.root { -fx-font-family: "Inter", "Segoe UI", "Helvetica Neue", "SF Pro Text", sans-serif; }
+.app-root { -fx-background-color: linear-gradient(to bottom right, #0b0b16, #0d0819 55%, #08080f); -fx-border-color: rgba(139,92,246,0.22); }
+.sidebar { -fx-background-color: linear-gradient(to bottom, #10101e, #0a0a14); -fx-border-color: rgba(139,92,246,0.14); }
+.top-bar { -fx-background-color: linear-gradient(to right, #10101e, #0b0b16); -fx-border-color: rgba(139,92,246,0.14); }
+
+/* buttons A-to-Z: cube bevel, press travel, visible keyboard focus */
+.btn { -fx-background-radius: 8; -fx-border-radius: 8; -fx-background-color: linear-gradient(to bottom, #1a1a2e, #12121f); -fx-border-color: rgba(167,139,250,0.28) rgba(0,0,0,0.55) rgba(0,0,0,0.7) rgba(167,139,250,0.18); -fx-border-width: 1 1 2 1; }
+.btn:hover { -fx-background-color: linear-gradient(to bottom, #23233c, #171728); -fx-border-color: rgba(167,139,250,0.55) rgba(0,0,0,0.55) rgba(0,0,0,0.7) rgba(167,139,250,0.35); }
+.btn:pressed { -fx-translate-y: 1; -fx-background-color: linear-gradient(to bottom, #12121f, #0d0d18); -fx-border-width: 1; }
+.btn:focused { -fx-border-color: #a78bfa; -fx-effect: dropshadow(gaussian, rgba(139,92,246,0.55), 12, 0, 0, 0); }
+.btn-primary { -fx-background-color: linear-gradient(to bottom, #8b5cf6, #6d28d9 55%, #5b21b6); -fx-border-color: rgba(221,214,254,0.65) rgba(0,0,0,0.45) rgba(0,0,0,0.65) rgba(221,214,254,0.35); -fx-border-width: 1 1 3 1; }
+.btn-primary:hover { -fx-background-color: linear-gradient(to bottom, #a78bfa, #7c3aed 55%, #6d28d9); }
+.btn-primary:pressed { -fx-translate-y: 2; -fx-border-width: 1 1 1 1; }
+.btn-danger { -fx-background-radius: 8; -fx-border-radius: 8; -fx-border-width: 1 1 2 1; }
+.btn-danger:pressed { -fx-translate-y: 1; }
+.btn-small { -fx-background-radius: 6; -fx-border-radius: 6; }
+.btn-link { -fx-background-radius: 6; -fx-border-radius: 6; }
+.btn-link:focused { -fx-border-color: rgba(167,139,250,0.6); }
+.btn-cta, .btn-cta-glow { -fx-background-color: linear-gradient(to bottom, #8b5cf6, #6d28d9 60%, #4c1d95); -fx-background-radius: 10 0 0 10; -fx-border-color: rgba(221,214,254,0.7) transparent rgba(0,0,0,0.7) rgba(221,214,254,0.4); -fx-border-width: 1 0 4 1; }
+.btn-cta:hover, .btn-cta-glow:hover { -fx-background-color: linear-gradient(to bottom, #a78bfa, #7c3aed 60%, #5b21b6); }
+.btn-cta:pressed, .btn-cta-glow:pressed { -fx-translate-y: 2; -fx-border-width: 1 0 1 1; }
+.btn-cta-side { -fx-background-radius: 0 10 10 0; -fx-border-color: rgba(221,214,254,0.5) rgba(0,0,0,0.5) rgba(0,0,0,0.7) transparent; -fx-border-width: 1 1 4 0; }
+.btn-cta-side:pressed { -fx-translate-y: 2; -fx-border-width: 1 1 1 0; }
+.win-btn { -fx-background-radius: 6; -fx-border-radius: 6; }
+.plus-btn { -fx-background-radius: 6; -fx-border-width: 1 1 2 1; -fx-border-color: rgba(255,255,255,0.5) rgba(0,0,0,0.4) rgba(0,0,0,0.55) rgba(255,255,255,0.3); }
+.plus-btn:pressed { -fx-translate-y: 1; }
+
+/* nav + chips: square cube tiles */
+.nav-item { -fx-background-radius: 8; -fx-border-radius: 8; -fx-border-color: transparent; -fx-border-width: 1; }
+.nav-item:hover { -fx-background-color: linear-gradient(to right, rgba(139,92,246,0.16), rgba(139,92,246,0.04)); -fx-border-color: rgba(139,92,246,0.25); }
+.chip { -fx-background-radius: 10; -fx-border-radius: 10; -fx-border-width: 1 1 2 1; }
+.chip:pressed { -fx-translate-y: 1; }
+
+/* cards: graphite block with violet top edge */
+.card, .perf-widget, .news-card { -fx-background-color: linear-gradient(to bottom right, #141424, #0e0e1a); -fx-background-radius: 10; -fx-border-radius: 10; -fx-border-color: rgba(167,139,250,0.28) rgba(139,92,246,0.10) rgba(0,0,0,0.6) rgba(139,92,246,0.10); -fx-border-width: 1 1 2 1; }
+.card-hover:hover { -fx-border-color: rgba(167,139,250,0.55) rgba(139,92,246,0.3) rgba(0,0,0,0.6) rgba(139,92,246,0.3); -fx-effect: dropshadow(gaussian, rgba(139,92,246,0.28), 26, 0, 0, 6); }
+.card-selected { -fx-border-color: #8b5cf6; -fx-border-width: 1 1 3 1; }
+.card-add { -fx-background-radius: 10; -fx-border-radius: 10; }
+.hero { -fx-background-radius: 14; -fx-border-radius: 14; -fx-border-color: rgba(167,139,250,0.35) rgba(139,92,246,0.14) rgba(0,0,0,0.65) rgba(139,92,246,0.14); -fx-border-width: 1 1 3 1; }
+.modal { -fx-background-radius: 14; -fx-border-radius: 14; -fx-border-color: rgba(167,139,250,0.35) rgba(139,92,246,0.14) rgba(0,0,0,0.7) rgba(139,92,246,0.14); -fx-border-width: 1 1 3 1; }
+.toast { -fx-background-radius: 8; -fx-border-radius: 8; -fx-border-width: 1 1 3 1; }
+.dd-menu { -fx-background-radius: 10; -fx-border-radius: 10; }
+.dd-item { -fx-background-radius: 6; -fx-border-radius: 6; }
+.option-row { -fx-background-radius: 10; -fx-border-radius: 10; -fx-border-width: 1 1 2 1; }
+.quick-action { -fx-background-radius: 8; -fx-border-radius: 8; -fx-border-width: 1 1 2 1; }
+.quick-action:hover { -fx-border-color: rgba(167,139,250,0.45); }
+.profile-icon { -fx-background-radius: 8; }
+.badge { -fx-background-radius: 5; }
+.code-box { -fx-background-radius: 10; -fx-border-radius: 10; -fx-border-width: 1 1 3 1; }
+
+/* inputs: inset cube wells with violet focus */
+.text-field, .text-area, .search-box, .combo-box-base { -fx-background-radius: 8; -fx-border-radius: 8; -fx-background-color: linear-gradient(to bottom, #0c0c18, #101020); }
+.text-field:focused, .text-area:focused, .combo-box-base:focused { -fx-border-color: #8b5cf6; -fx-effect: dropshadow(gaussian, rgba(139,92,246,0.4), 10, 0, 0, 0); }
+.combo-box-popup .list-view { -fx-background-radius: 8; -fx-border-radius: 8; }
+.toggle { -fx-background-radius: 6; }
+.toggle-thumb { -fx-background-radius: 4; }
+.scroll-bar .thumb { -fx-background-radius: 3; }
+.scroll-bar .thumb:hover { -fx-background-color: rgba(139,92,246,0.55); }
+
+/* reusable cube decorations */
+.cube { -fx-background-color: linear-gradient(to bottom right, #8b5cf6, #5b21b6); -fx-background-radius: 3; -fx-border-color: rgba(221,214,254,0.7) rgba(0,0,0,0.5) rgba(0,0,0,0.65) rgba(221,214,254,0.35); -fx-border-width: 1 1 2 1; -fx-border-radius: 3; }
+.cube-dim { -fx-background-color: linear-gradient(to bottom right, #26263c, #141424); -fx-background-radius: 3; -fx-border-color: rgba(167,139,250,0.3) rgba(0,0,0,0.5) rgba(0,0,0,0.6) rgba(167,139,250,0.15); -fx-border-width: 1 1 2 1; -fx-border-radius: 3; }
+.cube-row { -fx-spacing: 5; -fx-alignment: center-left; }
 """;
 }

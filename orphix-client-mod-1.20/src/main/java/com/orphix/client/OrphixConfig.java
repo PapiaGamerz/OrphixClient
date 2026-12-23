@@ -27,6 +27,10 @@ public final class OrphixConfig {
     public boolean zoomScroll = true;
 
     // HUD
+    /** ORPHIX Fullbright: OFF | AUTO_NIGHT | ALWAYS (see module/Fullbright). */
+    public String fullbrightMode = "AUTO_NIGHT";
+    /** How far toward full brightness Fullbright goes, 0-100. */
+    public int fullbrightStrength = 100;
     public boolean hudEnabled = true;
     public boolean hudWatermark = true;
     public boolean showBadge = true;

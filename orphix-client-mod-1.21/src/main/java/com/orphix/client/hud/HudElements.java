@@ -339,10 +339,15 @@ public final class HudElements {
             OrphixConfig c = OrphixConfig.get();
             if ("NUMBER".equals(c.healthMode)) {
                 String s = healthText(mc);
-                return new int[] { mc.font.width(s) + 12, 14 };
+                // Reserve room for a full-health readout so the box does not resize
+                // (and jump, on right-anchored slots) as the digits change.
+                int w = Math.max(mc.font.width(s), mc.font.width("20 / 20")) + 12;
+                return new int[] { w, 14 };
             }
             int[] grid = heartGrid(mc);
-            int total = grid[1] + grid[2];
+            // Reserve at least one full row of ten hearts: absorption hearts coming
+            // and going must not resize the box and shift the whole element.
+            int total = Math.max(PER_ROW, grid[1] + grid[2]);
             if (total <= 0) return new int[] { 0, 0 };
             int cols = Math.min(PER_ROW, total);
             int rows = (total + PER_ROW - 1) / PER_ROW;

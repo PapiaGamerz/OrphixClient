@@ -22,7 +22,7 @@ public class OrphixClient implements ClientModInitializer {
 
     public static final Logger LOG = LoggerFactory.getLogger("ORPHIX");
     private static final String CATEGORY = "key.categories.orphix";
-    private static KeyMapping zoomKey, settingsKey, voiceMuteKey;
+    private static KeyMapping zoomKey, settingsKey, voiceMuteKey, fullbrightKey;
     private static boolean zoomWasDown;
 
     @Override
@@ -37,6 +37,9 @@ public class OrphixClient implements ClientModInitializer {
             new KeyMapping("key.orphix.settings", InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_SHIFT, CATEGORY));
         voiceMuteKey = KeyBindingHelper.registerKeyBinding(
             new KeyMapping("key.orphix.voice_mute", InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_M, CATEGORY));
+        // Same key as the 1.21 build (N), so muscle memory carries between versions.
+        fullbrightKey = KeyBindingHelper.registerKeyBinding(
+            new KeyMapping("key.orphix.fullbright", InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_N, CATEGORY));
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             boolean down = zoomKey.isDown();
@@ -44,6 +47,11 @@ public class OrphixClient implements ClientModInitializer {
             zoomWasDown = down;
             while (settingsKey.consumeClick())
                 if (mc.screen == null) mc.setScreen(new OrphixSettingsScreen(null));
+            while (fullbrightKey.consumeClick()) {
+                var mode = com.orphix.client.module.Fullbright.cycle();
+                if (mc.player != null) mc.player.displayClientMessage(
+                    net.minecraft.network.chat.Component.literal("ORPHIX Fullbright: " + mode.label), true);
+            }
             while (voiceMuteKey.consumeClick()) {
                 VoiceManager vm = VoiceManager.instance();
                 if (vm != null && vm.isConnected()) vm.toggleMute();

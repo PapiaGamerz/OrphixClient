@@ -415,6 +415,8 @@ public class LaunchManager {
                                       JsonObject versionJson) {
         List<String> cmd = new ArrayList<>();
         cmd.add(javaPath);
+        // LWJGL/GLFW on macOS must own the first thread or the game window never opens.
+        if (com.papia.util.Os.isMac()) cmd.add("-XstartOnFirstThread");
 
         // Memory: the profile override wins; the initial heap never exceeds the maximum
         String max = profile.getRamMax() != null && !profile.getRamMax().isBlank()
@@ -676,9 +678,14 @@ public class LaunchManager {
             JsonObject rule = ruleEl.getAsJsonObject();
             String action = rule.get("action").getAsString();
             if (rule.has("os")) {
-                String os = rule.getAsJsonObject("os").get("name").getAsString();
+                JsonObject osRule = rule.getAsJsonObject("os");
+                String os = osRule.get("name").getAsString();
                 String current = currentOs();
-                boolean matches = os.equals(current);
+                // Match the CPU too: on Apple Silicon the arm64 LWJGL natives are a
+                // different library entry from the x64 ones, and picking x64 crashes.
+                String ruleArch = osRule.has("arch") ? osRule.get("arch").getAsString() : null;
+                boolean matches = os.equals(current)
+                    && com.papia.util.Os.minecraftArchMatches(ruleArch);
                 if ("allow".equals(action) && !matches) return false;
                 if ("disallow".equals(action) && matches) return false;
             }
@@ -686,12 +693,7 @@ public class LaunchManager {
         return true;
     }
 
-    private static String currentOs() {
-        String os = System.getProperty("os.name").toLowerCase();
-        if (os.contains("win"))  return "windows";
-        if (os.contains("mac"))  return "osx";
-        return "linux";
-    }
+    private static String currentOs() { return com.papia.util.Os.minecraftOsName(); }
 
     // ── Download statistics tracker ───────────────────────────────────────────
 

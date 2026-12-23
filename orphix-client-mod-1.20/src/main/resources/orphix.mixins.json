@@ -10,7 +10,8 @@
     "CameraMixin",
     "LoadingOverlayMixin",
     "GuiMixin",
-    "MouseHandlerMixin"
+    "MouseHandlerMixin",
+    "LightTextureMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }

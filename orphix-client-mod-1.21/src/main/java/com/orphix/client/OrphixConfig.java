@@ -153,6 +153,8 @@ public final class OrphixConfig {
 
     private OrphixConfig clamp() {
         zoomLevel = Math.max(2, Math.min(10, zoomLevel));
+        fullbrightStrength = Math.max(0, Math.min(100, fullbrightStrength));
+        if (fullbrightMode == null) fullbrightMode = "AUTO_NIGHT";
         hudScale = Math.max(0.5, Math.min(2, hudScale));
         if (hudCorner == null) hudCorner = "TOP_LEFT";
         hudLogoSize = Math.max(6, Math.min(32, hudLogoSize));

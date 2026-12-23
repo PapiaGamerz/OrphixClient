@@ -202,6 +202,7 @@ public class SettingsPage extends BasePage {
                     System.getProperty("javafx.runtime.version","?"),
                     new Region()),
                 row("Operating system",
+                    com.papia.util.Os.displayName() + "  -  " +
                     System.getProperty("os.name") + " " +
                     System.getProperty("os.version"),
                     new Region()))

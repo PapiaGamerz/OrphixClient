@@ -54,25 +54,8 @@ public final class LauncherConfig {
 
     // ── Config directory ──────────────────────────────────────────────────────
     /** OrphixClient config folder: %APPDATA%\OrphixClient on Windows,
-     *  ~/.orphixclient on Linux/Mac */
-    public static final Path CONFIG_DIR = resolveConfigDir();
-
-    private static Path resolveConfigDir() {
-        String os = System.getProperty("os.name", "").toLowerCase();
-        if (os.contains("win")) {
-            String appdata = System.getenv("APPDATA");
-            if (appdata != null && !appdata.isBlank())
-                return Paths.get(appdata, "OrphixClient");
-        }
-        if (os.contains("mac")) {
-            return Paths.get(
-                System.getProperty("user.home"),
-                "Library", "Application Support", "OrphixClient");
-        }
-        // Linux / fallback
-        return Paths.get(
-            System.getProperty("user.home"), ".orphixclient");
-    }
+     *  ~/Library/Application Support/OrphixClient on macOS, ~/.orphixclient on Linux. */
+    public static final Path CONFIG_DIR = Os.dataDir();
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
@@ -89,11 +72,7 @@ public final class LauncherConfig {
     }
 
     public static void openPath(Path p) {
-        Thread.ofVirtual().start(() -> {
-            try {
-                if (Desktop.isDesktopSupported())
-                    Desktop.getDesktop().open(p.toFile());
-            } catch (Exception ignored) {}
-        });
+        // Explorer on Windows, Finder on macOS, xdg-open on Linux (see Os).
+        Thread.ofVirtual().start(() -> Os.openInFileManager(p));
     }
 }
