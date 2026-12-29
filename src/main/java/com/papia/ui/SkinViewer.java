@@ -200,9 +200,9 @@ public class SkinViewer extends StackPane {
         // boxes grown like the vanilla model (hat +0.5, jacket/sleeves/trousers
         // +0.25) instead of being flattened onto the base texture.
         PhongMaterial base = new PhongMaterial(Color.WHITE);
-        base.setDiffuseMap(SkinTools.upscale(SkinTools.opaque(skin.image), 8));
+        base.setDiffuseMap(SkinTools.upscale(SkinTools.opaque(skin.image), 8)); base.setSelfIlluminationMap(base.getDiffuseMap()); base.setSpecularColor(Color.BLACK);
         PhongMaterial outer = new PhongMaterial(Color.WHITE);
-        outer.setDiffuseMap(SkinTools.upscale(skin.image, 8));
+        outer.setDiffuseMap(SkinTools.upscale(skin.image, 8)); outer.setSelfIlluminationMap(outer.getDiffuseMap()); outer.setSpecularColor(Color.BLACK);
 
         int aw = skin.slim ? 3 : 4;
         double ax = 4 + aw / 2.0;   // classic centre +/-6 (x 4..8), slim +/-5.5 (x 4..7)
