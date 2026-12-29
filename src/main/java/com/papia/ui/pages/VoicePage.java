@@ -24,9 +24,11 @@ public class VoicePage extends BasePage {
 
         // status card
         VBox status = card();
-        Label statusLabel = new Label("Voice chat connects automatically when you join a server.");
+        Label statusLabel = new Label("Voice chat connects automatically when you join a world or server.");
         statusLabel.setStyle("-fx-text-fill: " + TEXT + "; -fx-font-size: 13px;");
-        Label infoLabel = new Label("Press M in-game to mute/unmute. ORPHIX Voice uses proximity-based audio.");
+        Label infoLabel = new Label("Press M in-game to mute/unmute. Everyone in voice shares one room. "
+            + "Voice connects through your Cloudflare TURN worker below; without it, voice cannot "
+            + "reach players on other networks.");
         infoLabel.setStyle("-fx-text-fill: " + MUTED + "; -fx-font-size: 12px;");
         status.getChildren().addAll(statusLabel, infoLabel);
 
@@ -42,7 +44,7 @@ public class VoicePage extends BasePage {
             save();
         });
 
-        CheckBox ptt = new CheckBox("Push to Talk (hold V key)");
+        CheckBox ptt = new CheckBox("Push to Talk (hold B key)");
         ptt.setSelected(mw.settings.isPushToTalk());
         ptt.setStyle("-fx-text-fill: " + TEXT + ";");
         ptt.selectedProperty().addListener((o, was, is) -> {
@@ -64,22 +66,54 @@ public class VoicePage extends BasePage {
 
         settings.getChildren().addAll(settingsTitle, enabled, ptt, inputRow, outputRow);
 
+        // connection card: Cloudflare TURN worker (see cloudflare-turn-worker/README.md)
+        VBox connection = card();
+        Label connectionTitle = sectionTitle("Connection (Cloudflare TURN)");
+        Label connectionInfo = new Label("Deploy cloudflare-turn-worker with Wrangler, then paste its URL here. "
+            + "The key is only needed if you set VOICE_SHARED_SECRET on the worker. "
+            + "These are passed to the game at launch.");
+        connectionInfo.setWrapText(true);
+        connectionInfo.setStyle("-fx-text-fill: " + MUTED + "; -fx-font-size: 12px;");
+
+        TextField workerUrl = new TextField(mw.settings.getVoiceWorkerUrl());
+        workerUrl.setPromptText("https://orphix-voice.<your-subdomain>.workers.dev");
+        workerUrl.textProperty().addListener((o, was, is) -> {
+            mw.settings.setVoiceWorkerUrl(is.trim());
+            save();
+        });
+        PasswordField workerKey = new PasswordField();
+        workerKey.setText(mw.settings.getVoiceWorkerKey());
+        workerKey.setPromptText("Voice worker key (optional)");
+        workerKey.textProperty().addListener((o, was, is) -> {
+            mw.settings.setVoiceWorkerKey(is.trim());
+            save();
+        });
+        connection.getChildren().addAll(connectionTitle, connectionInfo,
+            fieldLabel("Voice worker URL"), workerUrl,
+            fieldLabel("Voice worker key"), workerKey);
+
         // keybinds card
         VBox keys = card();
         keys.getChildren().addAll(
             sectionTitle("Keybinds"),
             keyLabel("M", "Toggle mute"),
-            keyLabel("V", "Push to talk (when enabled)"),
+            keyLabel("B", "Push to talk (when enabled)"),
             keyLabel("Right Shift", "Open ORPHIX Settings → Voice tab")
         );
 
-        page.getChildren().addAll(status, settings, keys);
+        page.getChildren().addAll(status, settings, connection, keys);
 
         ScrollPane sp = new ScrollPane(page);
         sp.setFitToWidth(true);
         sp.setStyle("-fx-background: " + BG + "; -fx-background-color: " + BG + ";");
         root = sp;
         return sp;
+    }
+
+    private Label fieldLabel(String text) {
+        Label l = new Label(text);
+        l.setStyle("-fx-text-fill: " + TEXT + "; -fx-font-size: 12px;");
+        return l;
     }
 
     private void save() {

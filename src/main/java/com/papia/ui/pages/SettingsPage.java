@@ -202,6 +202,7 @@ public class SettingsPage extends BasePage {
                     System.getProperty("javafx.runtime.version","?"),
                     new Region()),
                 row("Operating system",
+                    com.papia.util.Os.displayName() + "  -  " +
                     System.getProperty("os.name") + " " +
                     System.getProperty("os.version"),
                     new Region()))
@@ -283,10 +284,19 @@ public class SettingsPage extends BasePage {
         if (loading) return;
         Settings s = mw.settings;
         String max = ramMax.getValue(), min = ramMin.getValue();
-        if (max != null && min != null && toMb(min) > toMb(max)) {
-            mw.overlay.toast(
-                "Minimum RAM can't be larger than maximum RAM.", true);
-            return;
+        // Validate a RAM change against this PC (at least 1G, min <= max, and
+        // room left for the OS) and refuse to save an unusable pair instead
+        // of letting the launch fail later. An unchanged pair is not
+        // re-validated here, so a pre-existing invalid value cannot block
+        // unrelated settings - the launch reports it clearly instead.
+        boolean ramChanged = max != null && min != null
+            && (!max.equals(s.getRamMax()) || !min.equals(s.getRamMin()));
+        if (ramChanged) {
+            String ramError = com.papia.model.Settings.validateRam(max, min);
+            if (ramError != null) {
+                mw.overlay.toast(ramError, true);
+                return;
+            }
         }
         String res = resolution.getValue() == null
             ? "Default" : resolution.getValue().trim();
@@ -440,17 +450,6 @@ public class SettingsPage extends BasePage {
     private static String shorten(String s, int max) {
         if (s == null || s.isBlank()) return "bundled runtime";
         return s.length() <= max ? s : "…" + s.substring(s.length() - max + 1);
-    }
-
-    private static int toMb(String v) {
-        try {
-            String t = v.trim().toUpperCase();
-            if (t.endsWith("G"))
-                return Integer.parseInt(t.substring(0, t.length()-1)) * 1024;
-            if (t.endsWith("M"))
-                return Integer.parseInt(t.substring(0, t.length()-1));
-        } catch (Exception ignored) {}
-        return 0;
     }
 
     private static long systemRamMb() {

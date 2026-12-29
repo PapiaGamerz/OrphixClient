@@ -47,6 +47,8 @@ public final class HudElements {
         }
         /** Whether the player has this element switched on. */
         public abstract boolean enabled(OrphixConfig c);
+        /** Switches the element on/off in the real config (editor ON/OFF pill). */
+        public abstract void setEnabled(OrphixConfig c, boolean on);
         /** Whether it has anything to show right now (armor with no armor equipped: nothing). */
         public boolean visible(Minecraft mc) { return true; }
         /** Size in unscaled GUI pixels. */
@@ -57,6 +59,25 @@ public final class HudElements {
             int[] m = measure(mc);
             return new int[] { Math.max(m[0], 40), Math.max(m[1], 14) };
         }
+    }
+
+    /**
+     * Editor placeholder for an element with nothing real to show right now (disabled,
+     * no armor worn, no effects, voice not connected, not in a world). Clearly labelled
+     * with its state; never invents health/armor/effect data.
+     */
+    public static void drawPlaceholder(GuiGraphics g, Minecraft mc, Element el, HudLayout.Slot slot,
+                                       int w, int h, String state) {
+        g.fill(0, 0, w, h, fade(0xB0080818, slot.opacity));
+        g.fill(0, 0, 2, h, fade(ACCENT, slot.opacity));
+        String label = el.label;
+        while (mc.font.width(label) > w - 10 && label.length() > 3)
+            label = label.substring(0, label.length() - 1);
+        g.drawString(mc.font, label, 6, Math.max(2, h / 2 - 9), fade(TEXT, slot.opacity), true);
+        String st = state;
+        while (mc.font.width(st) > w - 10 && st.length() > 3)
+            st = st.substring(0, st.length() - 1);
+        g.drawString(mc.font, st, 6, Math.max(12, h / 2 + 1), fade(0xFFB9A6E8, slot.opacity), true);
     }
 
     // ── click tracking for CPS ────────────────────────────────────────────
@@ -186,6 +207,8 @@ public final class HudElements {
 
     public static final Element INFO_PANEL = new Element(INFO, "Info Panel", "HUD") {
         @Override public boolean enabled(OrphixConfig c) { return c.hudEnabled; }
+        @Override public void setEnabled(OrphixConfig c, boolean on) { c.hudEnabled = on; }
+        @Override public int[] editorSize(Minecraft mc) { int[] m = measure(mc); return m[0] > 0 ? m : new int[] { 96, 36 }; }
         @Override public boolean visible(Minecraft mc) {
             OrphixConfig c = OrphixConfig.get();
             return c.hudLogo || !infoLines(mc, c).isEmpty();
@@ -260,6 +283,8 @@ public final class HudElements {
 
     public static final Element ARMOR_HUD = new Element(ARMOR, "Armor Status", "HUD") {
         @Override public boolean enabled(OrphixConfig c) { return c.armorHud; }
+        @Override public void setEnabled(OrphixConfig c, boolean on) { c.armorHud = on; }
+        @Override public int[] editorSize(Minecraft mc) { return measure(mc); }
         @Override public boolean visible(Minecraft mc) { return wearingAnything(mc); }
 
         @Override public int[] measure(Minecraft mc) {
@@ -330,6 +355,8 @@ public final class HudElements {
 
     public static final Element HEALTH_HUD = new Element(HEALTH, "Health", "HUD") {
         @Override public boolean enabled(OrphixConfig c) { return c.healthHud; }
+        @Override public void setEnabled(OrphixConfig c, boolean on) { c.healthHud = on; }
+        @Override public int[] editorSize(Minecraft mc) { int[] m = measure(mc); return m[0] > 0 ? m : new int[] { 88, 16 }; }
 
         @Override public boolean visible(Minecraft mc) {
             return mc.player != null && mc.player.getMaxHealth() > 0;
@@ -339,10 +366,15 @@ public final class HudElements {
             OrphixConfig c = OrphixConfig.get();
             if ("NUMBER".equals(c.healthMode)) {
                 String s = healthText(mc);
-                return new int[] { mc.font.width(s) + 12, 14 };
+                // Reserve room for a full-health readout so the box does not resize
+                // (and jump, on right-anchored slots) as the digits change.
+                int w = Math.max(mc.font.width(s), mc.font.width("20 / 20")) + 12;
+                return new int[] { w, 14 };
             }
             int[] grid = heartGrid(mc);
-            int total = grid[1] + grid[2];
+            // Reserve at least one full row of ten hearts: absorption hearts coming
+            // and going must not resize the box and shift the whole element.
+            int total = Math.max(PER_ROW, grid[1] + grid[2]);
             if (total <= 0) return new int[] { 0, 0 };
             int cols = Math.min(PER_ROW, total);
             int rows = (total + PER_ROW - 1) / PER_ROW;
@@ -410,6 +442,8 @@ public final class HudElements {
 
     public static final Element POTION_HUD = new Element(POTIONS, "Potion Effects", "HUD") {
         @Override public boolean enabled(OrphixConfig c) { return c.hudPotions; }
+        @Override public void setEnabled(OrphixConfig c, boolean on) { c.hudPotions = on; }
+        @Override public int[] editorSize(Minecraft mc) { int[] m = measure(mc); return m[0] > 0 ? m : new int[] { 104, 18 }; }
         @Override public boolean visible(Minecraft mc) {
             return mc.player != null && !mc.player.getActiveEffects().isEmpty();
         }
@@ -464,6 +498,7 @@ public final class HudElements {
 
     public static final Element KEYSTROKE_HUD = new Element(KEYSTROKES, "Keystrokes", "HUD") {
         @Override public boolean enabled(OrphixConfig c) { return c.hudKeystrokes; }
+        @Override public void setEnabled(OrphixConfig c, boolean on) { c.hudKeystrokes = on; }
 
         /** Rows: WASD (two), mouse, then whichever of space / sneak / sprint are switched on. */
         private int rows(OrphixConfig c) {
@@ -534,6 +569,8 @@ public final class HudElements {
 
     public static final Element VOICE_HUD = new Element(VOICE, "Voice Indicator", "HUD") {
         @Override public boolean enabled(OrphixConfig c) { return c.voiceEnabled; }
+        @Override public void setEnabled(OrphixConfig c, boolean on) { c.voiceEnabled = on; }
+        @Override public int[] editorSize(Minecraft mc) { int[] m = measure(mc); return m[0] > 0 ? m : new int[] { 96, 26 }; }
         @Override public boolean visible(Minecraft mc) { return VoiceHud.active(); }
         @Override public int[] measure(Minecraft mc) { return VoiceHud.measure(mc); }
         @Override public void draw(GuiGraphics g, Minecraft mc, int x, int y, HudLayout.Slot slot) {

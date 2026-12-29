@@ -1,0 +1,75 @@
+# Builds the two Mac downloads on GitHub's Mac runners. A .dmg can only be built on a
+# Mac, and each chip needs its own build:
+#   macos-14        Apple Silicon (arm64) -> ORPHIX-Launcher-macOS-AppleSilicon.dmg
+#   macos-15-intel  Intel (x86_64)        -> ORPHIX-Launcher-macOS-Intel.dmg
+# Note on the Intel label: macos-13 was GitHub's last Intel image and is being retired;
+# macos-15-intel is its replacement. If the Intel job ever fails with "no runner found",
+# check GitHub's runner-images list and update the label - the build itself is unchanged.
+#
+# On a version tag the dmgs are attached to that tag's GitHub Release (the Windows
+# workflow creates the release; this workflow waits for it, then uploads). A manual
+# run just produces downloadable artifacts, which is how you test Mac changes safely.
+name: macOS ORPHIX Launcher
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-14
+            chip: AppleSilicon
+            java-arch: aarch64
+          - runner: macos-15-intel
+            chip: Intel
+            java-arch: x64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          architecture: ${{ matrix.java-arch }}
+          cache: maven
+
+      - name: Build dmg (${{ matrix.chip }})
+        env:
+          # Optional Developer ID signing. Add repository secrets MAC_CERT_P12_BASE64,
+          # MAC_CERT_PASSWORD and MAC_SIGN_IDENTITY ("Developer ID Application: ...")
+          # and import the certificate into a keychain before this step; until then
+          # the dmg is unsigned and Gatekeeper warns on first open (docs/MACOS.md).
+          ORPHIX_MAC_SIGN_IDENTITY: ${{ secrets.MAC_SIGN_IDENTITY }}
+        run: bash scripts/package-macos.sh dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ORPHIX-Launcher-macOS-${{ matrix.chip }}
+          path: |
+            dist/ORPHIX-Launcher-macOS-${{ matrix.chip }}.dmg
+            dist/ORPHIX-Launcher-macOS-${{ matrix.chip }}.dmg.sha256
+
+      - name: Attach to the release (tags only)
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The Windows workflow creates the release for this tag; wait for it.
+          for i in $(seq 1 30); do
+            if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then break; fi
+            echo "Waiting for release $GITHUB_REF_NAME ... ($i)"
+            sleep 20
+          done
+          gh release upload "$GITHUB_REF_NAME" \
+            "dist/ORPHIX-Launcher-macOS-${{ matrix.chip }}.dmg" \
+            "dist/ORPHIX-Launcher-macOS-${{ matrix.chip }}.dmg.sha256" \
+            --clobber

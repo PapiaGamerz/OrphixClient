@@ -309,10 +309,12 @@ public class HomePage extends BasePage {
                 if (!loaded.isError()) img = loaded;
             }
             final javafx.scene.image.Image cape = img;
+            final SkinViewer.CosmeticTransform placement = worn == null
+                ? null : SkinTools.loadCosmeticTransform(mw, worn.id());
             Platform.runLater(() -> {
                 SavedAccount current = mw.accounts.active();
                 if (request != homeSkinRequest || current == null || !current.id.equals(accountId)) return;
-                homeSkinViewer.setCape(cape);
+                homeSkinViewer.setCape(cape, placement);
             });
         } catch (Exception ignored) {
             // leave whatever the preview is already showing
@@ -753,10 +755,7 @@ public class HomePage extends BasePage {
     private void bringGameToFront() {
         if (mw.gameProcess == null || !mw.gameProcess.isAlive()) return;
         try {
-            long pid = mw.gameProcess.pid();
-            new ProcessBuilder("powershell", "-NoProfile", "-Command",
-                "(New-Object -ComObject WScript.Shell).AppActivate(" + pid + ")")
-                .redirectErrorStream(true).start();
+            com.papia.util.Os.bringProcessToFront(mw.gameProcess.pid());
         } catch (Exception ignored) {}
     }
 
@@ -1115,11 +1114,11 @@ public class HomePage extends BasePage {
     private void loadFriendsPreview() {
         if (friendsList == null) return;
         var s = mw.services;
-        if (!s.linked()) {
-            Button connect = Components.btn(s.configured() ? "Connect Discord" : "Open Friends", "btn-primary", "btn-small");
+        if (!s.friendsReady()) {
+            Button connect = Components.btn("Open Friends", "btn-primary", "btn-small");
             connect.setOnAction(e -> mw.switchPage("chat"));
             VBox card = new VBox(8, Components.label("Play with friends", "row-title"),
-                wrapMuted(s.configured() ? "Link Discord to see which friends are online in ORPHIX."
+                wrapMuted(s.configured() ? "Sign in with Ely.by to add friends by Ely.by username and see who is online. No Discord needed."
                                          : "Friends appear here once ORPHIX online services are set up."), connect);
             card.getStyleClass().add("card");
             card.setPadding(new Insets(14));
@@ -1498,8 +1497,29 @@ public class HomePage extends BasePage {
                 try { cape = mw.services.me().equipped(); } catch (Exception ignored) { }
             }
             o.addProperty("cape", cape);
-            String session = mw.services.linked() ? mw.settings.getOrphixSession() : "";
+            // Friends/chat identity for the in-game mod: the Ely.by-derived
+            // ORPHIX session when playing as Ely.by (no Discord needed), else
+            // the Discord session. Shared via this same cosmetics.json.
+            String session = "";
+            try { session = mw.services.friendsTokenForGame(); }
+            catch (Exception ignored) {
+                session = mw.services.linked() ? mw.settings.getOrphixSession() : "";
+            }
             if (session != null && !session.isBlank()) o.addProperty("token", session);
+            o.addProperty("username", acct.username);
+            o.addProperty("provider", acct.authType);
+            o.addProperty("showOnline", mw.settings.isShowOnlineStatus());
+            // Voice: the mod reads these from cosmetics.json at startup.
+            // Without them the launcher Voice page settings never reached
+            // the game and voice had no TURN worker to connect through.
+            o.addProperty("voiceEnabled", mw.settings.isVoiceEnabled());
+            o.addProperty("pushToTalk", mw.settings.isPushToTalk());
+            o.addProperty("voiceInputVolume", mw.settings.getVoiceInputVolume());
+            o.addProperty("voiceOutputVolume", mw.settings.getVoiceOutputVolume());
+            if (!mw.settings.getVoiceWorkerUrl().isBlank())
+                o.addProperty("voiceWorkerUrl", mw.settings.getVoiceWorkerUrl().trim());
+            if (!mw.settings.getVoiceWorkerKey().isBlank())
+                o.addProperty("voiceWorkerKey", mw.settings.getVoiceWorkerKey().trim());
             java.nio.file.Path f = mw.pm.gameDir(profile.getName()).resolve("config").resolve("orphix").resolve("cosmetics.json");
             java.nio.file.Files.createDirectories(f.getParent());
             java.nio.file.Files.writeString(f, o.toString());

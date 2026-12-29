@@ -151,6 +151,13 @@ public class LaunchManager {
         Path assetsDir  = root.resolve("assets");
         Path libsDir    = root.resolve("libraries");
 
+        // 0. RAM first, before touching the disk or downloading anything: an
+        // invalid saved value (too small, min > max, more than this PC can
+        // give) must fail with a clear message, never be silently clamped.
+        String ramError = Settings.validateRam(
+            effectiveRamMax(profile, settings), settings.getRamMin());
+        if (ramError != null) throw new IllegalStateException(ramError);
+
         Files.createDirectories(gameDir);
         Files.createDirectories(modsDir);
         Files.createDirectories(verDir);
@@ -158,17 +165,14 @@ public class LaunchManager {
         Files.createDirectories(assetsDir);
         Files.createDirectories(libsDir);
 
-        // 0. Fail fast on a full disk. Minecraft needs room for the client jar, libraries,
-        // assets and a Java runtime; without this check the download simply stalls and the
-        // launcher sits on "Preparing..." with no explanation.
-        requireDiskSpace(root);
-
-        // 1. Fetch version JSON
+        // 1. Fetch version JSON (small; checked against the working margin so
+        // an already-installed version still launches on a nearly full disk)
         cb.update("download", "Fetching version info...", 5);
         tracker.phase("Preparing", "Version info");
         Path versionJsonPath = verDir.resolve(profile.getVersion() + ".json");
         JsonObject versionJson;
         if (!Files.exists(versionJsonPath)) {
+            requireDiskSpace(root, SMALL_JSON_ESTIMATE_BYTES, "the version info download");
             String versionUrl = getVersionUrl(profile.getVersion());
             HttpUtil.download(versionUrl, versionJsonPath, null);
         }
@@ -179,11 +183,20 @@ public class LaunchManager {
         // 1a. Java runtime required by this Minecraft version
         int requiredJava = versionJson.has("javaVersion")
             ? versionJson.getAsJsonObject("javaVersion").get("majorVersion").getAsInt() : 8;
-        tracker.phase("Preparing", "Java " + requiredJava);
-        String javaPath = pickJava(profile, settings, requiredJava, cb, tracker);
 
-        // 1b. Asset index (small file) + work out how many bytes we still need
+        // 1b. Asset index (small file) + work out how many bytes we still need.
+        // The disk check is operation-aware: only files that are actually
+        // missing (or the wrong size, i.e. corrupt) count, plus a small
+        // working margin - an installed version needs no download space at all.
         tracker.phase("Preparing", "Checking files");
+        JsonObject assetIndexMeta = versionJson.getAsJsonObject("assetIndex");
+        Path assetIndexFile = assetsDir.resolve("indexes")
+            .resolve(assetIndexMeta.get("id").getAsString() + ".json");
+        if (!Files.exists(assetIndexFile)) {
+            long indexBytes = assetIndexMeta.has("size")
+                ? assetIndexMeta.get("size").getAsLong() : SMALL_JSON_ESTIMATE_BYTES;
+            requireDiskSpace(root, indexBytes, "the asset index download");
+        }
         JsonObject assetObjects = loadAssetObjects(versionJson, assetsDir);
 
         Path clientJar = verDir.resolve(profile.getVersion() + ".jar");
@@ -193,30 +206,68 @@ public class LaunchManager {
 
         long needBytes = 0;
         int needFiles = 0;
-        if (!Files.exists(clientJar)) { needBytes += clientSize; needFiles++; }
+        Set<Path> counted = new HashSet<>();
+        if (needsDownload(clientJar, clientSize) && counted.add(clientJar)) {
+            needBytes += clientSize; needFiles++;
+        }
         for (JsonElement libEl : libs) {
-            JsonObject artifact = artifactOf(libEl.getAsJsonObject());
+            JsonObject lib = libEl.getAsJsonObject();
+            JsonObject nat = nativesOf(lib);
+            if (nat != null) {
+                Path dest = libsDir.resolve(nat.get("path").getAsString());
+                long size = nat.has("size") ? nat.get("size").getAsLong() : 0;
+                if (needsDownload(dest, size) && counted.add(dest)) {
+                    needBytes += size; needFiles++;
+                }
+            }
+            JsonObject artifact = artifactOf(lib);
             if (artifact == null) continue;
             Path dest = libsDir.resolve(artifact.get("path").getAsString());
-            if (!Files.exists(dest)) {
-                needBytes += artifact.has("size") ? artifact.get("size").getAsLong() : 0;
-                needFiles++;
+            long size = artifact.has("size") ? artifact.get("size").getAsLong() : 0;
+            if (needsDownload(dest, size) && counted.add(dest)) {
+                needBytes += size; needFiles++;
             }
         }
         for (Map.Entry<String, JsonElement> entry : assetObjects.entrySet()) {
             JsonObject o = entry.getValue().getAsJsonObject();
             String hash = o.get("hash").getAsString();
             Path dest = assetsDir.resolve("objects").resolve(hash.substring(0, 2)).resolve(hash);
-            if (!Files.exists(dest)) {
-                needBytes += o.has("size") ? o.get("size").getAsLong() : 0;
-                needFiles++;
+            long size = o.has("size") ? o.get("size").getAsLong() : 0;
+            if (needsDownload(dest, size) && counted.add(dest)) {
+                needBytes += size; needFiles++;
             }
         }
+
+        // Java and Fabric sizes are not in the version JSON, so they are
+        // estimated - but only when they actually have to be downloaded.
+        boolean javaDownload = javaDownloadNeeded(profile, settings, requiredJava);
+        long fabricBytes = fabricEstimateBytes(profile, libsDir);
+        long missingBytes = needBytes
+            + (javaDownload ? JAVA_RUNTIME_ESTIMATE_BYTES : 0) + fabricBytes;
+        List<String> parts = new ArrayList<>();
+        if (needBytes > 0) parts.add("game files " + ceilMb(needBytes) + " MB");
+        if (javaDownload) parts.add("Java " + requiredJava + " runtime download ~"
+            + ceilMb(JAVA_RUNTIME_ESTIMATE_BYTES) + " MB");
+        if (fabricBytes > 0) parts.add("Fabric libraries ~" + ceilMb(fabricBytes) + " MB");
+        requireDiskSpace(root, missingBytes,
+            parts.isEmpty() ? "no downloads needed" : String.join(", ", parts));
         tracker.setTotals(needBytes, needFiles);
+
+        // 1c. Pick (or download, now that space is verified) the Java runtime,
+        // then verify the exact executable that will be launched.
+        tracker.phase("Preparing", "Java " + requiredJava);
+        String javaPath = pickJava(profile, settings, requiredJava, cb, tracker);
+        String javaProblem = JavaManager.describeProblem(javaPath, requiredJava);
+        if (javaProblem != null)
+            throw new IOException("Java " + requiredJava + " is required by Minecraft "
+                + profile.getVersion() + ", but the selected Java cannot be used: "
+                + javaProblem + ". Set a valid 64-bit Java " + requiredJava
+                + " path in Settings or the profile, or clear the custom path to use "
+                + "the managed runtime.");
 
         // 2. Download client jar
         cb.update("download", "Downloading Minecraft " + profile.getVersion() + "...", 10);
-        if (!Files.exists(clientJar)) {
+        if (needsDownload(clientJar, clientSize)) {
             tracker.phase("Game files", "Minecraft " + profile.getVersion());
             String jarUrl = clientDl.get("url").getAsString();
             final long cs = clientSize;
@@ -239,10 +290,12 @@ public class LaunchManager {
             JsonObject nat = nativesOf(libEl.getAsJsonObject());
             if (nat != null) {
                 Path dest = libsDir.resolve(nat.get("path").getAsString());
-                if (!Files.exists(dest)) {
+                long natSize = nat.has("size") ? nat.get("size").getAsLong() : 0;
+                if (needsDownload(dest, natSize)) {
                     tracker.detail(fileName(dest.toString()));
+                    Files.createDirectories(dest.getParent());
                     HttpUtil.download(nat.get("url").getAsString(), dest, null);
-                    tracker.fileDoneExtra(Files.size(dest));
+                    tracker.fileDone(Files.size(dest));   // counted in the totals above
                 }
                 extractNatives(dest, nativesDir);
             }
@@ -251,7 +304,8 @@ public class LaunchManager {
             String path  = artifact.get("path").getAsString();
             String url   = artifact.get("url").getAsString();
             Path dest    = libsDir.resolve(path);
-            if (!Files.exists(dest)) {
+            long libSize = artifact.has("size") ? artifact.get("size").getAsLong() : 0;
+            if (needsDownload(dest, libSize)) {
                 tracker.detail(fileName(path));
                 Files.createDirectories(dest.getParent());
                 HttpUtil.download(url, dest, null);
@@ -334,10 +388,12 @@ public class LaunchManager {
         tracker.phase("Assets", "");
         int total = objects.size(), done = 0;
         for (Map.Entry<String, JsonElement> entry : objects.entrySet()) {
-            String hash = entry.getValue().getAsJsonObject().get("hash").getAsString();
+            JsonObject o = entry.getValue().getAsJsonObject();
+            String hash = o.get("hash").getAsString();
             String prefix = hash.substring(0, 2);
             Path dest = objectsDir.resolve(prefix).resolve(hash);
-            if (!Files.exists(dest)) {
+            long size = o.has("size") ? o.get("size").getAsLong() : 0;
+            if (needsDownload(dest, size)) {
                 tracker.detail(fileName(entry.getKey()));
                 Files.createDirectories(dest.getParent());
                 HttpUtil.download(RESOURCES_URL + prefix + "/" + hash, dest, null);
@@ -415,12 +471,17 @@ public class LaunchManager {
                                       JsonObject versionJson) {
         List<String> cmd = new ArrayList<>();
         cmd.add(javaPath);
+        // LWJGL/GLFW on macOS must own the first thread or the game window never opens.
+        if (com.papia.util.Os.isMac()) cmd.add("-XstartOnFirstThread");
 
-        // Memory: the profile override wins; the initial heap never exceeds the maximum
-        String max = profile.getRamMax() != null && !profile.getRamMax().isBlank()
-            ? profile.getRamMax() : settings.getRamMax();
-        long maxMb = toMb(max, 4096);
-        long minMb = Math.min(toMb(settings.getRamMin(), 1024), maxMb);
+        // Memory: the profile override wins. launch() already validated this
+        // pair; re-checking here keeps buildCommand honest for any other
+        // caller instead of silently clamping min to max or inventing a size.
+        String max = effectiveRamMax(profile, settings);
+        String ramError = Settings.validateRam(max, settings.getRamMin());
+        if (ramError != null) throw new IllegalStateException(ramError);
+        long maxMb = Settings.parseRamMb(max);
+        long minMb = Settings.parseRamMb(settings.getRamMin());
         cmd.add("-Xms" + minMb + "M");
         cmd.add("-Xmx" + maxMb + "M");
 
@@ -537,10 +598,11 @@ public class LaunchManager {
         String custom = profile.getJavaPath() != null && !profile.getJavaPath().isBlank()
             ? profile.getJavaPath() : settings.getJavaPath();
         if (custom != null && !custom.isBlank()) {
-            int v = JavaManager.cachedMajor(custom);
-            if (v == required || (required >= 17 && v > required)) return custom;
-            cb.update("download", "Custom Java " + (v == 0 ? "is not valid" : v + " cannot run this version")
-                + " — using Java " + required, 5);
+            String resolved = JavaManager.resolveExecutable(custom);
+            String problem = JavaManager.describeProblem(resolved, required);
+            if (problem == null) return resolved;
+            cb.update("download", "Custom Java cannot be used (" + problem
+                + ") - using managed Java " + required, 5);
         }
         // The Java runtime is a ~180 MB download. JavaManager reports its real percentage in
         // the message, so map it onto the first slice of the bar instead of pinning it at 5:
@@ -550,6 +612,46 @@ public class LaunchManager {
                 tracker.phase("Preparing", msg);
                 cb.update("download", msg, javaStagePercent(msg));
             });
+    }
+
+    /** True when no usable Java for this version exists yet, so one must be downloaded. */
+    private boolean javaDownloadNeeded(Profile profile, Settings settings, int required) {
+        String custom = profile.getJavaPath() != null && !profile.getJavaPath().isBlank()
+            ? profile.getJavaPath() : settings.getJavaPath();
+        if (custom != null && !custom.isBlank()
+                && JavaManager.describeProblem(
+                       JavaManager.resolveExecutable(custom), required) == null)
+            return false;
+        return !new JavaManager(pm.getRuntimeDir()).hasUsable(required);
+    }
+
+    /** The RAM maximum that applies: the profile override wins over Settings. */
+    private static String effectiveRamMax(Profile profile, Settings settings) {
+        return profile.getRamMax() != null && !profile.getRamMax().isBlank()
+            ? profile.getRamMax() : settings.getRamMax();
+    }
+
+    /**
+     * Estimated bytes still to download for Fabric, or 0 when it is installed.
+     * Maven library sizes are not in the Fabric profile JSON, so a missing
+     * install is estimated as one lump rather than guessed per file.
+     */
+    private long fabricEstimateBytes(Profile profile, Path libsDir) {
+        if (!profile.isMods() || profile.getFabricLoader() == null) return 0;
+        Path fabricJson = libsDir.resolve(
+            "fabric-" + profile.getVersion() + "-" + profile.getFabricLoader() + ".json");
+        if (!Files.exists(fabricJson)) return FABRIC_ESTIMATE_BYTES;
+        try (Reader r = Files.newBufferedReader(fabricJson)) {
+            JsonArray libs = JsonParser.parseReader(r).getAsJsonObject()
+                .getAsJsonArray("libraries");
+            for (JsonElement libEl : libs) {
+                String name = libEl.getAsJsonObject().get("name").getAsString();
+                if (!Files.exists(mavenPath(libsDir, name))) return FABRIC_ESTIMATE_BYTES;
+            }
+            return 0;
+        } catch (Exception e) {
+            return FABRIC_ESTIMATE_BYTES;   // unreadable profile: assume a reinstall
+        }
     }
 
     /** Java-runtime messages occupy 2–15% of the overall bar; everything else follows after. */
@@ -601,48 +703,145 @@ public class LaunchManager {
             .getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString().replace("-", "");
     }
 
-    /** "4G" / "1536M" / "2048" -> megabytes. */
+    /** "4G" / "1.5G" / "1536M" / "2048" -> megabytes, or def when unparsable. */
     static long toMb(String size, long def) {
-        if (size == null || size.isBlank()) return def;
-        String s = size.trim().toUpperCase();
-        try {
-            if (s.endsWith("G")) return Math.round(Double.parseDouble(s.substring(0, s.length() - 1)) * 1024);
-            if (s.endsWith("M")) return Long.parseLong(s.substring(0, s.length() - 1));
-            return Long.parseLong(s);
-        } catch (NumberFormatException e) {
-            return def;
-        }
+        long mb = Settings.parseRamMb(size);
+        return mb < 0 ? def : mb;
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    /** Bytes we insist on having free before starting a download. */
-    private static final long MIN_FREE_BYTES = 2L * 1024 * 1024 * 1024;
-
+    /** Working space kept free for logs, temp extraction and world saves. */
+    private static final long OPERATIONAL_MARGIN_BYTES = 64L * 1024 * 1024;
+    /** Version/asset-index JSON downloads (their exact size is not always declared). */
+    private static final long SMALL_JSON_ESTIMATE_BYTES = 1024L * 1024;
     /**
-     * Checks the drive that actually holds the game data, and the one holding the JVM's
-     * temp directory — a full temp drive makes java.exe itself hang on startup.
+     * Peak space for a managed Java runtime: the Adoptium archive plus the
+     * extracted runtime exist side by side until the archive is deleted.
      */
-    private static void requireDiskSpace(Path root) throws IOException {
-        checkFree(root, "the ORPHIX game folder (" + root + ")");
-        Path tmp = Path.of(System.getProperty("java.io.tmpdir", "."));
-        checkFree(tmp, "the Windows temp folder (" + tmp + ")");
+    private static final long JAVA_RUNTIME_ESTIMATE_BYTES = 256L * 1024 * 1024;
+    /** Fabric loader + libraries when any of them still has to be downloaded. */
+    private static final long FABRIC_ESTIMATE_BYTES = 16L * 1024 * 1024;
+
+    /** True when a file is absent, or present at the wrong size (corrupt/partial). */
+    private static boolean needsDownload(Path dest, long expectedSize) {
+        try {
+            if (!Files.isRegularFile(dest)) return true;
+            return expectedSize > 0 && Files.size(dest) != expectedSize;
+        } catch (IOException e) {
+            return true;
+        }
     }
 
-    private static void checkFree(Path path, String what) throws IOException {
+    private static long ceilMb(long bytes) {
+        return (bytes + 1024L * 1024 - 1) / (1024L * 1024);
+    }
+
+    /**
+     * Operation-aware disk check: the bytes this launch actually has to
+     * download, plus {@link #OPERATIONAL_MARGIN_BYTES} of working space.
+     * An already-installed version therefore launches with only the margin
+     * free. When space is short, ORPHIX's own stale partial downloads are
+     * removed first and the check is retried before failing.
+     */
+    private static void requireDiskSpace(Path root, long downloadBytes, String detail)
+            throws IOException {
+        long required = downloadBytes + OPERATIONAL_MARGIN_BYTES;
+        long free = freeBytes(root);
+        if (free < 0 || free >= required) {
+            requireTempSpace(root);
+            return;
+        }
+        long freed = cleanupOwnPartials(root);
+        free = freeBytes(root);
+        if (free < 0 || free >= required) {
+            requireTempSpace(root);
+            return;
+        }
+        throw new IOException(String.format(
+            "Not enough disk space in the ORPHIX game folder (%s): this launch needs about "
+                + "%d MB (%s, plus %d MB working space for logs and temp files) but only "
+                + "%d MB is free%s. Free at least %d MB more, or point the game folder at "
+                + "another drive in Settings.",
+            root, ceilMb(required), detail, ceilMb(OPERATIONAL_MARGIN_BYTES),
+            free / (1024 * 1024),
+            freed > 0 ? " (after removing " + ceilMb(freed)
+                + " MB of ORPHIX's own incomplete downloads)" : "",
+            ceilMb(required - free)));
+    }
+
+    /**
+     * The game itself uses a temp folder inside the game data, but the
+     * launcher JVM and the Java probe use the system temp folder; a completely
+     * full system drive can hang those. Only the working margin is required
+     * there, and only when it is a different drive from the game folder.
+     */
+    private static void requireTempSpace(Path root) throws IOException {
         try {
-            Path probe = path;
-            while (probe != null && !Files.exists(probe)) probe = probe.getParent();
-            if (probe == null) return;
-            long free = Files.getFileStore(probe).getUsableSpace();
-            if (free < MIN_FREE_BYTES)
+            Path tmp = Path.of(System.getProperty("java.io.tmpdir", "."));
+            Path rootStore = existingAncestor(root);
+            Path tmpStore = existingAncestor(tmp);
+            if (rootStore == null || tmpStore == null) return;
+            // FileStore has no value equality, so compare store names
+            // (the drive/mount path) to tell "same drive" from "other drive".
+            if (Files.getFileStore(rootStore).name()
+                    .equals(Files.getFileStore(tmpStore).name())) return;
+            long free = Files.getFileStore(tmpStore).getUsableSpace();
+            if (free < OPERATIONAL_MARGIN_BYTES)
                 throw new IOException(String.format(
-                    "Not enough disk space: %s has only %d MB free, and Minecraft needs at least %d GB. "
-                        + "Free some space, or point the game folder at another drive in Settings.",
-                    what, free / (1024 * 1024), MIN_FREE_BYTES / (1024 * 1024 * 1024)));
+                    "Not enough disk space in the system temp folder (%s): only %d MB is "
+                        + "free and at least %d MB of working space is needed. "
+                        + "Free some space on that drive and try again.",
+                    tmp, free / (1024 * 1024), ceilMb(OPERATIONAL_MARGIN_BYTES)));
         } catch (java.nio.file.FileSystemException e) {
             // cannot read the file store: let the launch continue rather than block it
         }
+    }
+
+    private static Path existingAncestor(Path path) {
+        Path probe = path;
+        while (probe != null && !Files.exists(probe)) probe = probe.getParent();
+        return probe;
+    }
+
+    /** Usable bytes on the drive holding path, or -1 when it cannot be read. */
+    private static long freeBytes(Path path) {
+        try {
+            Path probe = existingAncestor(path);
+            if (probe == null) return -1;
+            return Files.getFileStore(probe).getUsableSpace();
+        } catch (IOException e) {
+            return -1;   // unknown: do not block a launch we cannot measure
+        }
+    }
+
+    /**
+     * Deletes ORPHIX's own incomplete downloads: the {@code .part} files
+     * HttpUtil writes before moving a finished download into place. Only the
+     * download areas (versions, libraries, assets, runtime) are touched -
+     * never profiles, worlds, mods or any other user data - and a .part file
+     * modified in the last two minutes is left alone in case another launcher
+     * instance is downloading right now. Returns bytes freed.
+     */
+    private static long cleanupOwnPartials(Path root) {
+        long freed = 0;
+        long cutoff = System.currentTimeMillis() - 2 * 60 * 1000L;
+        for (String area : new String[]{"versions", "libraries", "assets", "runtime"}) {
+            Path dir = root.resolve(area);
+            if (!Files.isDirectory(dir)) continue;
+            try (var walk = Files.walk(dir)) {
+                for (Path p : walk.filter(f -> f.getFileName().toString().endsWith(".part"))
+                        .toList()) {
+                    try {
+                        if (!Files.isRegularFile(p)) continue;
+                        if (Files.getLastModifiedTime(p).toMillis() > cutoff) continue;
+                        long size = Files.size(p);
+                        if (Files.deleteIfExists(p)) freed += size;
+                    } catch (IOException ignored) { }
+                }
+            } catch (IOException ignored) { }
+        }
+        return freed;
     }
 
     private String getVersionUrl(String versionId) throws IOException {
@@ -676,9 +875,14 @@ public class LaunchManager {
             JsonObject rule = ruleEl.getAsJsonObject();
             String action = rule.get("action").getAsString();
             if (rule.has("os")) {
-                String os = rule.getAsJsonObject("os").get("name").getAsString();
+                JsonObject osRule = rule.getAsJsonObject("os");
+                String os = osRule.get("name").getAsString();
                 String current = currentOs();
-                boolean matches = os.equals(current);
+                // Match the CPU too: on Apple Silicon the arm64 LWJGL natives are a
+                // different library entry from the x64 ones, and picking x64 crashes.
+                String ruleArch = osRule.has("arch") ? osRule.get("arch").getAsString() : null;
+                boolean matches = os.equals(current)
+                    && com.papia.util.Os.minecraftArchMatches(ruleArch);
                 if ("allow".equals(action) && !matches) return false;
                 if ("disallow".equals(action) && matches) return false;
             }
@@ -686,12 +890,7 @@ public class LaunchManager {
         return true;
     }
 
-    private static String currentOs() {
-        String os = System.getProperty("os.name").toLowerCase();
-        if (os.contains("win"))  return "windows";
-        if (os.contains("mac"))  return "osx";
-        return "linux";
-    }
+    private static String currentOs() { return com.papia.util.Os.minecraftOsName(); }
 
     // ── Download statistics tracker ───────────────────────────────────────────
 

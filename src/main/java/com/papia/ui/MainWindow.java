@@ -29,6 +29,8 @@ import javafx.scene.effect.DropShadow;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
@@ -86,6 +88,9 @@ public class MainWindow {
     private Label     loadingLabel;
     private StackPane mcAvatarHolder;
     private String    currentPage = "";
+    /** Pages visited before the current one, most recent last (back navigation). */
+    private final java.util.Deque<String> pageHistory = new java.util.ArrayDeque<>();
+    private Button    backBtn;
 
     private VBox      appRoot;
     private StackPane welcome;
@@ -200,7 +205,22 @@ public class MainWindow {
             scene.getRoot().getStyleClass().add("lightweight");
         SoundFX.init();
         scene.setOnKeyPressed(e -> {
-            if (e.getCode() == KeyCode.ESCAPE) overlay.closeTopmost();
+            if (e.getCode() == KeyCode.ESCAPE) {
+                // Escape closes the topmost overlay first; with nothing open it
+                // goes back one page. It never closes the launcher.
+                if (!overlay.closeTopmost()) goBack();
+                e.consume();
+            } else if (e.getCode() == KeyCode.LEFT && e.isAltDown()) {
+                goBack();
+                e.consume();
+            }
+        });
+        // Mouse back button, same as the header Back button / Escape.
+        scene.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> {
+            if (e.getButton() == MouseButton.BACK) {
+                goBack();
+                e.consume();
+            }
         });
 
         stage.setScene(scene);
@@ -249,7 +269,7 @@ public class MainWindow {
                 Platform.runLater(() -> {
                     if (r == null) {
                         overlay.toast("ORPHIX is up to date (v" + LauncherConfig.VERSION + ")", false);
-                    } else if (!com.papia.manager.Updater.canSelfUpdate() || (r.zipUrl() == null && r.exeUrl() == null)) {
+                    } else if (!com.papia.manager.Updater.canSelfUpdate() || !r.hasPlatformAsset()) {
                         overlay.toast("ORPHIX " + r.version() + " is available on GitHub.", false);
                     } else if (gameProcess != null && gameProcess.isAlive()) {
                         overlay.toast("ORPHIX " + r.version() + " is available: it installs the next time ORPHIX starts.", false);
@@ -282,13 +302,15 @@ public class MainWindow {
         Thread.ofVirtual().start(() -> {
             try {
                 java.nio.file.Path updatesDir = pm.getDataRoot().resolve("updates");
-                if (r.zipUrl() != null) {
+                if (r.zipUrl() != null || r.dmgUrl() != null) {
                     com.papia.manager.Updater.downloadAndStage(r, updatesDir, progressCb);
                 } else {
                     com.papia.manager.Updater.downloadAndStageExe(r, updatesDir, progressCb);
                 }
                 Platform.runLater(() -> {
-                    status.setText("Restarting ORPHIX...");
+                    status.setText(com.papia.util.Os.isMac()
+                        ? "Drag ORPHIX Launcher into Applications to finish updating."
+                        : "Restarting ORPHIX...");
                     DiscordRPC.shutdown();
                     Platform.exit();
                     System.exit(0);
@@ -779,6 +801,12 @@ public class MainWindow {
         logo.setCursor(Cursor.HAND);
         logo.setOnMouseClicked(e -> showBrandMenu(logo));
 
+        // Back: shown only when there is a previous page to return to.
+        backBtn = Components.btn("\u2039 Back", "btn-small");
+        backBtn.setOnAction(e -> goBack());
+        backBtn.setVisible(false);
+        backBtn.setManaged(false);
+
         // search
         TextField search = new TextField();
         search.setPromptText("Search games, mods, or servers...");
@@ -833,7 +861,7 @@ public class MainWindow {
         discord.setOnAction(e -> {
             if (!LauncherConfig.DISCORD_URL.isBlank()) LauncherConfig.openUrl(LauncherConfig.DISCORD_URL);
         });
-        header.getChildren().addAll(logo, searchBox, headerTitle, spacer, discord, mcChip, win);
+        header.getChildren().addAll(logo, backBtn, searchBox, headerTitle, spacer, discord, mcChip, win);
         WindowChrome.makeDraggable(header, stage);
         return header;
     }
@@ -897,6 +925,35 @@ public class MainWindow {
     // ── navigation ────────────────────────────────────────────────────────────
 
     public void switchPage(String id) {
+        switchPage(id, true);
+    }
+
+    /**
+     * Goes back to the previous page, if any. Navigation never touches the
+     * selected profile, so going back keeps the profile the user picked.
+     * Returns false when there is nowhere to go back to (the launcher stays
+     * open on the current page).
+     */
+    public boolean goBack() {
+        while (!pageHistory.isEmpty()) {
+            String previous = pageHistory.removeLast();
+            if (!previous.equals(currentPage) && pages.containsKey(previous)) {
+                switchPage(previous, false);
+                return true;
+            }
+        }
+        updateBackButton();
+        return false;
+    }
+
+    private void updateBackButton() {
+        if (backBtn == null) return;
+        boolean canGoBack = pageHistory.stream().anyMatch(id -> !id.equals(currentPage));
+        backBtn.setVisible(canGoBack);
+        backBtn.setManaged(canGoBack);
+    }
+
+    private void switchPage(String id, boolean recordHistory) {
         BasePage page = pages.get(id);
         if (page == null) return;
 
@@ -927,7 +984,13 @@ public class MainWindow {
 
         navItems.forEach((k, v) -> v.setActive(k.equals(id)));
         headerTitle.setText(TITLES.getOrDefault(id, id.toUpperCase()));
+        if (recordHistory && changed && !currentPage.isEmpty()
+                && !currentPage.equals(id)) {
+            pageHistory.addLast(currentPage);
+            while (pageHistory.size() > 50) pageHistory.removeFirst();
+        }
         currentPage = id;
+        updateBackButton();
 
         try {
             page.onShow();

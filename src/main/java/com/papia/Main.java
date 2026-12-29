@@ -59,6 +59,18 @@ public class Main {
         }
 
         private void uninstall() {
+            if (!com.papia.util.Os.isWindows()) {
+                // macOS/Linux: there is no uninstaller; the app bundle is the install.
+                new javafx.scene.control.Alert(
+                    javafx.scene.control.Alert.AlertType.INFORMATION,
+                    "To uninstall ORPHIX on this computer, drag ORPHIX Launcher from "
+                    + "Applications to the Trash. Game data stays in "
+                    + "~/Library/Application Support/OrphixClient unless you delete it too.")
+                    .showAndWait();
+                Platform.exit();
+                System.exit(0);
+                return;
+            }
             javafx.scene.control.CheckBox data = new javafx.scene.control.CheckBox(
                 "Also delete my ORPHIX game data (profiles, worlds, accounts)");
             javafx.scene.control.Alert a = new javafx.scene.control.Alert(

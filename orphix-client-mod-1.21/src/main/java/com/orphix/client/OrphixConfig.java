@@ -127,6 +127,15 @@ public final class OrphixConfig {
     /** Empty means "let the system choose the default device". */
     public String voiceInputDevice = "";
     public String voiceOutputDevice = "";
+    /**
+     * Cloudflare TURN worker URL (cloudflare-turn-worker), e.g.
+     * https://orphix-voice.<subdomain>.workers.dev. Empty = no TURN;
+     * voice then only works if the backend runs the legacy UDP relay.
+     * The launcher Voice page sets this at launch.
+     */
+    public String voiceWorkerUrl = "";
+    /** Shared key for the worker, only if VOICE_SHARED_SECRET is set there. */
+    public String voiceWorkerKey = "";
 
     public static OrphixConfig get() {
         if (instance == null) instance = load();
@@ -153,6 +162,8 @@ public final class OrphixConfig {
 
     private OrphixConfig clamp() {
         zoomLevel = Math.max(2, Math.min(10, zoomLevel));
+        fullbrightStrength = Math.max(0, Math.min(100, fullbrightStrength));
+        if (fullbrightMode == null) fullbrightMode = "AUTO_NIGHT";
         hudScale = Math.max(0.5, Math.min(2, hudScale));
         if (hudCorner == null) hudCorner = "TOP_LEFT";
         hudLogoSize = Math.max(6, Math.min(32, hudLogoSize));
@@ -162,6 +173,8 @@ public final class OrphixConfig {
         if (favoriteMods == null) favoriteMods = new java.util.ArrayList<>();
         if (voiceInputDevice == null) voiceInputDevice = "";
         if (voiceOutputDevice == null) voiceOutputDevice = "";
+        if (voiceWorkerUrl == null) voiceWorkerUrl = "";
+        if (voiceWorkerKey == null) voiceWorkerKey = "";
         voiceInputVolume = Math.max(0, Math.min(200, voiceInputVolume));
         voiceOutputVolume = Math.max(0, Math.min(200, voiceOutputVolume));
         if (emoteKeys == null || emoteKeys.length != 10) emoteKeys = new OrphixConfig().emoteKeys;

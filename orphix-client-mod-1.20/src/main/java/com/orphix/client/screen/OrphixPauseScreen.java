@@ -43,6 +43,9 @@ public class OrphixPauseScreen extends Screen {
         addRenderableWidget(new OrphixButton(left, y, bw, bh, "⚙  ORPHIX SETTINGS",
             () -> minecraft.setScreen(new OrphixSettingsScreen(this))).hint(">"));
         y += bh + gap;
+        addRenderableWidget(new OrphixButton(left, y, bw, bh, "ORPHIX FRIENDS",
+            () -> minecraft.setScreen(new FriendsScreen(this))).hint(">"));
+        y += bh + gap;
 
         int halfW = (bw - 6) / 2;
         addRenderableWidget(new OrphixButton(left, y, halfW, bh, "Advancements",

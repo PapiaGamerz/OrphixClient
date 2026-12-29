@@ -100,6 +100,9 @@ public class VoiceSettingsScreen extends Screen {
     public void render(GuiGraphics g, int mx, int my, float pt) {
         renderBackground(g);
         g.drawCenteredString(font, Component.literal("ORPHIX Voice Chat"), width / 2, 36, ORANGE);
+        VoiceManager vm = VoiceManager.instance();
+        String status = vm == null ? "Voice unavailable" : vm.status();
+        g.drawCenteredString(font, Component.literal(status), width / 2, 226, DIM);
         super.render(g, mx, my, pt);
     }
 

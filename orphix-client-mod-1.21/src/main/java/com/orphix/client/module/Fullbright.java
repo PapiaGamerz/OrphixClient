@@ -36,8 +36,13 @@ public final class Fullbright {
         public Mode next() { return values()[(ordinal() + 1) % values().length]; }
     }
 
-    /** Vanilla's brightest setting. Going past it washes the world out rather than lighting it. */
-    private static final double MAX_GAMMA = 1.0;
+    /**
+     * Gamma at 100% strength. Vanilla's slider stops at 1.0, which still leaves night
+     * and caves dim - that was the old cap, and why Fullbright felt weak. Like other
+     * clients' fullbright, strength now goes well past vanilla: 8.0 makes unlit areas
+     * read as fully lit. Lower strengths stay gentle (see the curve in gamma()).
+     */
+    private static final double MAX_GAMMA = 8.0;
 
     /** How much of the way to full brightness a fade has travelled, 0..1. */
     private static volatile double blend;
@@ -81,11 +86,13 @@ public final class Fullbright {
         long now = System.nanoTime();
         double dt = lastFrameNanos == 0 ? 0 : Math.min((now - lastFrameNanos) / 1_000_000_000.0, 0.25);
         lastFrameNanos = now;
-        double step = dt / 0.45;                       // a little under half a second end to end
+        double step = dt / 0.35;                       // quick fade, still no flash
         blend = target > blend ? Math.min(target, blend + step) : Math.max(target, blend - step);
 
         double strength = Math.max(0, Math.min(1, OrphixConfig.get().fullbrightStrength / 100.0));
-        double full = playerGamma + (MAX_GAMMA - playerGamma) * strength;
+        // Exponential curve so each 25% step feels even: 25% ~ vanilla-bright,
+        // 50% clearly brighter than vanilla, 100% flat fullbright (gamma 8).
+        double full = playerGamma * (1 - strength) + Math.pow(MAX_GAMMA, strength) * strength;
         return playerGamma + (full - playerGamma) * blend;
     }
 
@@ -101,7 +108,7 @@ public final class Fullbright {
         // Below ground, where the time of day does not help.
         var pos = mc.player.blockPosition();
         int sky = level.getBrightness(net.minecraft.world.level.LightLayer.SKY, pos);
-        if (sky <= 6) return true;
+        if (sky <= 8) return true;   // caves, roofs and deep shade count as dark
 
         // Night, by the world's own clock.
         long time = level.getDayTime() % 24000L;

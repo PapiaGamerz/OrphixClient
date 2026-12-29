@@ -15,6 +15,15 @@
  *   DISCORD_GUILD_ID       var
  *   DISCORD_INVITE_URL     var
  *   PUBLIC_URL             var, e.g. https://orphix.bond
+ *   ELYBY_CLIENT_ID        var (Ely.by sign-in + Ely.by friends identity)
+ *   ELYBY_CLIENT_SECRET    secret
+ *
+ * Friends/chat/presence identity is provider-neutral: a user record lives at
+ * u:<id> where id is the Discord id for Discord-linked users (legacy) or
+ * ely:<minecraft-uuid-hex> for Ely.by users. An Ely.by player needs NO Discord
+ * connection: the launcher exchanges its Ely.by access token at
+ * POST /v1/auth/ely/session, this worker verifies it with Ely.by, and issues
+ * the same opaque ORPHIX session Discord linking issues.
  */
 
 const DISCORD_API = "https://discord.com/api/v10";
@@ -65,6 +74,9 @@ async function route(request, env, url, path) {
   if (method === "GET" && path === "/v1/auth/ely/callback") return elyCallback(env, url);
   if (method === "POST" && path === "/v1/auth/ely/redeem") return elyRedeem(env, request);
   if (method === "POST" && path === "/v1/auth/ely/refresh") return elyRefresh(env, request);
+  // Ely.by -> ORPHIX session: this is what gives an Ely.by account friends,
+  // chat and presence without any Discord connection.
+  if (method === "POST" && path === "/v1/auth/ely/session") return elySession(env, request);
 
   // Routes are matched before the session is checked, so an unknown path answers 404 rather
   // than 401 - a wrong URL is not an authorisation problem, and saying so saves a false trail
@@ -81,16 +93,21 @@ async function route(request, env, url, path) {
     "POST /v1/friends/request",
     "GET /v1/messages",
     "POST /v1/messages",
+    "GET /v1/messages/since",
   ]);
   // Routes with an id in them are matched separately.
-  const friendAction = path.match(/^\/v1\/friends\/([0-9]{5,25})(?:\/(accept|reject))?$/);
+  const friendAction = path.match(/^\/v1\/friends\/([A-Za-z0-9:_%-]{1,120})(?:\/(accept|reject))?$/);
   if (!authed.has(`${method} ${path}`) && !friendAction)
     throw new HttpError(404, "No such ORPHIX endpoint.");
 
   const uid = await requireSession(env, request);
 
+  // Before friendAction: "request" also matches the friend-id pattern now
+  // that ids are not purely numeric (ely:<hex>).
+  if (method === "POST" && path === "/v1/friends/request") return requestFriend(env, request, uid);
+
   if (friendAction) {
-    const other = friendAction[1];
+    const other = decodeURIComponent(friendAction[1]);
     const action = friendAction[2];
     if (method === "POST" && action === "accept") return acceptFriend(env, uid, other);
     if (method === "POST" && action === "reject") return rejectFriend(env, uid, other);
@@ -99,7 +116,7 @@ async function route(request, env, url, path) {
   }
 
   if (method === "GET" && path === "/v1/friends") return friends(env, uid);
-  if (method === "POST" && path === "/v1/friends/request") return requestFriend(env, request, uid);
+  if (method === "GET" && path === "/v1/messages/since") return messagesSince(env, url, uid);
   if (method === "GET" && path === "/v1/messages") return readMessages(env, url, uid);
   if (method === "POST" && path === "/v1/messages") return sendMessage(env, request, uid);
   if (method === "POST" && path === "/v1/me/minecraft") return setMinecraft(env, request, uid);
@@ -110,17 +127,22 @@ async function route(request, env, url, path) {
     return json(200, { member: await refreshMember(env, uid) });
   if (method === "POST" && path === "/v1/me/capes/claim") return claim(env, request, uid);
   if (method === "POST" && path === "/v1/me/capes/equip") return equip(env, request, uid);
-  // /v1/me/presence: the launcher calls this while it is open, and it is what makes a friend
-  // show as online. Nothing else writes lastSeen, so without it everyone looks offline.
-  const presenceBody = await readJson(request);
-  const presenceUser = await getJson(env, uid);
-  if (presenceUser) {
-    presenceUser.lastSeen = Date.now();
-    if (presenceBody.activity !== undefined) presenceUser.activity = presenceBody.activity;
-    if (presenceBody.status !== undefined) presenceUser.status = presenceBody.status;
-    await env.ORPHIX_KV.put(uid, JSON.stringify(presenceUser));
+  // /v1/me/presence: the launcher (and the in-game mod) heartbeat this while
+  // they are open, and it is what makes a friend show as online. Nothing else
+  // writes lastSeen, so without it everyone looks offline. "visible": false is
+  // honoured by publicUser: the heartbeat still lands, the dot stays grey.
+  if (method === "POST" && path === "/v1/me/presence") {
+    const body = await readJson(request);
+    const u = await getJson(env, uid);
+    if (!u) throw new HttpError(401, "Your ORPHIX session expired. Sign in again.");
+    u.lastSeen = Date.now();
+    if (body.visible !== undefined) u.visible = body.visible !== false;
+    if (body.activity !== undefined) u.activity = body.activity;
+    if (body.status !== undefined) u.status = body.status;
+    await env.ORPHIX_KV.put(uid, JSON.stringify(u));
+    return json(200, { ok: true });
   }
-  return json(200, { ok: true });
+  throw new HttpError(404, "No such ORPHIX endpoint.");
 }
 
 // ── Discord link ────────────────────────────────────────────────────────────
@@ -198,6 +220,9 @@ async function authCallback(env, url) {
   const existing = (await getJson(env, uid)) || { capes: [], equipped: null };
 
   const user = {
+    ...existing,                       // friends, presence etc. survive a re-link
+    id: discordUser.id,
+    provider: "discord",
     discordId: discordUser.id,
     username: discordUser.global_name || discordUser.username,
     avatar: discordUser.avatar,
@@ -265,7 +290,7 @@ async function linkPoll(env, request) {
 
 async function me(env, uid) {
   const u = await getJson(env, uid);
-  if (!u) throw new HttpError(401, "Your Discord link expired. Connect Discord again.");
+  if (!u) throw new HttpError(401, "Your ORPHIX session expired. Sign in again.");
 
   const capes = Object.entries(CAPES).map(([id, name]) => ({
     id,
@@ -275,13 +300,15 @@ async function me(env, uid) {
   }));
 
   return json(200, {
-    discord: {
+    user: { id: userId(u), username: u.username, provider: u.provider || "discord" },
+    // Null for an Ely.by-only account: friends/chat work, Discord capes do not.
+    discord: u.discordId ? {
       id: u.discordId,
       username: u.username,
       avatarUrl: u.avatar
         ? `https://cdn.discordapp.com/avatars/${u.discordId}/${u.avatar}.png?size=128`
         : null,
-    },
+    } : null,
     member: !!u.member,
     inviteUrl: env.DISCORD_INVITE_URL,
     capes,
@@ -523,6 +550,10 @@ async function elyCallback(env, url) {
     return page(502, "Ely.by returned an incomplete account",
       "The account has no Minecraft profile attached. Check the account on ely.by and try again.");
 
+  // Register the ORPHIX friends identity right away, so other players can
+  // find this Ely.by username before its owner ever opens the Friends panel.
+  await upsertElyUser(env, info);
+
   // Keyed by the session the launcher is already polling, so the browser never has to hand
   // anything back. The launcher asked first, so it is the only thing that can collect it.
   await env.ORPHIX_KV.put(`ely:done:${pending.session}`, JSON.stringify({
@@ -624,6 +655,69 @@ async function elyAccountInfo(accessToken) {
   return res.json();
 }
 
+/** The generic ORPHIX id of a user record (Discord id, or ely:<uuid-hex>). */
+function userId(u) {
+  return u.id || u.discordId;
+}
+
+/**
+ * Creates or refreshes the ORPHIX user record for an Ely.by account and its
+ * lookup indexes. Existing friends/presence are preserved. The Ely.by
+ * username is the friend-add name; the Minecraft UUID is the stable id, so a
+ * username change re-indexes instead of orphaning the friendship list.
+ */
+async function upsertElyUser(env, info) {
+  const hex = normaliseUuid(info.uuid);
+  if (!hex || !info.username)
+    throw new HttpError(502, "Ely.by returned an incomplete account.");
+  const id = `ely:${hex}`;
+  const existing = (await getJson(env, `u:${id}`)) || {};
+  if (existing.username && existing.username.toLowerCase() !== info.username.toLowerCase())
+    await env.ORPHIX_KV.delete(`name:ely:${existing.username.toLowerCase()}`);
+  const user = {
+    ...existing,
+    id,
+    provider: "elyby",
+    username: info.username,
+    mcUuid: hex,
+    mcName: info.username,
+    capes: existing.capes || [],
+    equipped: existing.equipped || null,
+    friends: existing.friends || {},
+  };
+  await env.ORPHIX_KV.put(`u:${id}`, JSON.stringify(user));
+  await env.ORPHIX_KV.put(`name:ely:${info.username.toLowerCase()}`, id);
+  await env.ORPHIX_KV.put(`mc:${hex}`, id);
+  return user;
+}
+
+/**
+ * Exchanges a launcher-held Ely.by access token for an ORPHIX session.
+ *
+ * The token is verified live against Ely.by (account_info), never trusted on
+ * the client's say-so: a forged username/UUID pair gets nothing. The Ely.by
+ * token itself is not stored. This is the endpoint that removes the Discord
+ * dependency from Ely.by friends/chat/presence.
+ */
+async function elySession(env, request) {
+  const body = await readJson(request);
+  const accessToken = (body.access_token || "").toString();
+  if (!accessToken) throw new HttpError(400, "No Ely.by access token was sent.");
+  let info;
+  try {
+    info = await elyAccountInfo(accessToken);
+  } catch (e) {
+    throw new HttpError(401, "Your Ely.by session has expired. Sign in to Ely.by again.");
+  }
+  const user = await upsertElyUser(env, info);
+  const session = token();
+  await env.ORPHIX_KV.put(`s:${session}`, `u:${user.id}`, { expirationTtl: SESSION_TTL_S });
+  return json(200, {
+    token: session,
+    user: { id: user.id, username: user.username, provider: "elyby", mcUuid: user.mcUuid },
+  });
+}
+
 
 // -- Minecraft identity -----------------------------------------------------
 //
@@ -652,7 +746,7 @@ async function setMinecraft(env, request, uid) {
   if (!hex) throw new HttpError(400, "That is not a Minecraft UUID.");
 
   const u = await getJson(env, uid);
-  if (!u) throw new HttpError(401, "Your Discord link expired. Connect Discord again.");
+  if (!u) throw new HttpError(401, "Your ORPHIX session expired. Sign in again.");
 
   // Let go of a previous id, so an account that switches profiles does not keep the old one.
   if (u.mcUuid && u.mcUuid !== hex) await env.ORPHIX_KV.delete(`mc:${u.mcUuid}`);
@@ -660,7 +754,7 @@ async function setMinecraft(env, request, uid) {
   u.mcUuid = hex;
   u.mcName = name || u.mcName || null;
   await env.ORPHIX_KV.put(uid, JSON.stringify(u));
-  await env.ORPHIX_KV.put(`mc:${hex}`, u.discordId);
+  await env.ORPHIX_KV.put(`mc:${hex}`, userId(u));
 
   return json(200, { ok: true, uuid: hex, name: u.mcName });
 }
@@ -670,10 +764,10 @@ async function capeForMinecraft(env, raw) {
   const hex = normaliseUuid(raw);
   if (!hex) return json(200, { cape: null, orphix: false });
 
-  const discordId = await env.ORPHIX_KV.get(`mc:${hex}`);
-  if (!discordId) return json(200, { cape: null, orphix: false });
+  const ownerId = await env.ORPHIX_KV.get(`mc:${hex}`);
+  if (!ownerId) return json(200, { cape: null, orphix: false });
 
-  const u = await getJson(env, `u:${discordId}`);
+  const u = await getJson(env, `u:${ownerId}`);
   if (!u) return json(200, { cape: null, orphix: false });
 
   // Equipped is what is worn; owning a cape is not the same as wearing it.
@@ -688,25 +782,30 @@ async function capeForMinecraft(env, raw) {
 // and "incoming" on the receiver's; accepting rewrites both to "friend".
 
 /** The shape the launcher parses: id, username, avatarUrl, online, status, activity. */
-async function publicUser(env, discordId) {
-  const u = await getJson(env, `u:${discordId}`);
+async function publicUser(env, id) {
+  const u = await getJson(env, `u:${id}`);
   if (!u) return null;
   const lastSeen = u.lastSeen || 0;
+  // Real presence only: a heartbeat inside the last two minutes, and the
+  // player has not switched "show when I'm online" off. No heartbeat, no dot.
+  const online = u.visible !== false && Date.now() - lastSeen < 2 * 60_000;
   return {
-    id: u.discordId,
+    id: userId(u),
     username: u.username,
-    avatarUrl: u.avatar
+    provider: u.provider || "discord",
+    mcName: u.mcName || null,
+    avatarUrl: u.avatar && u.discordId
       ? `https://cdn.discordapp.com/avatars/${u.discordId}/${u.avatar}.png?size=128`
       : null,
-    online: Date.now() - lastSeen < 2 * 60_000,
+    online,
     status: u.status || null,
-    activity: u.activity || null,
+    activity: online ? (u.activity || null) : null,
   };
 }
 
 async function friends(env, uid) {
   const u = await getJson(env, uid);
-  if (!u) throw new HttpError(401, "Your Discord link expired. Connect Discord again.");
+  if (!u) throw new HttpError(401, "Your ORPHIX session expired. Sign in again.");
   const rel = u.friends || {};
 
   const buckets = { friends: [], incoming: [], outgoing: [] };
@@ -717,13 +816,32 @@ async function friends(env, uid) {
     else if (state === "incoming") buckets.incoming.push(p);
     else if (state === "outgoing") buckets.outgoing.push(p);
   }
-  return json(200, buckets);
+  return json(200, {
+    me: { id: userId(u), username: u.username, provider: u.provider || "discord" },
+    ...buckets,
+  });
 }
 
-/** Finds a user by their ORPHIX (Discord) username. */
-async function findByUsername(env, username) {
-  const id = await env.ORPHIX_KV.get(`name:${username.toLowerCase()}`);
-  return id ? getJson(env, `u:${id}`) : null;
+/**
+ * Finds a user by the name a friend would type: an Ely.by username first
+ * (that is the name Minecraft players know each other by), then a Discord
+ * username, so Ely.by and Discord-linked players can add each other either
+ * way. An explicit provider ("elyby" | "discord") pins the lookup when the
+ * caller knows which namespace the name belongs to.
+ */
+async function findByUsername(env, username, provider) {
+  const lower = username.toLowerCase();
+  const keys = provider === "elyby" ? [`name:ely:${lower}`]
+    : provider === "discord" ? [`name:${lower}`]
+    : [`name:ely:${lower}`, `name:${lower}`];
+  for (const key of keys) {
+    const id = await env.ORPHIX_KV.get(key);
+    if (id) {
+      const u = await getJson(env, `u:${id}`);
+      if (u) return u;
+    }
+  }
+  return null;
 }
 
 async function requestFriend(env, request, uid) {
@@ -732,22 +850,24 @@ async function requestFriend(env, request, uid) {
   if (!username) throw new HttpError(400, "Enter a username.");
 
   const me = await getJson(env, uid);
-  const them = await findByUsername(env, username);
+  if (!me) throw new HttpError(401, "Your ORPHIX session expired. Sign in again.");
+  const them = await findByUsername(env, username, body.provider);
   if (!them)
-    throw new HttpError(404, "No ORPHIX user with that name. They need to connect Discord first.");
-  if (them.discordId === me.discordId)
+    throw new HttpError(404, "No ORPHIX player with that username yet. They need to sign in "
+      + "with Ely.by (or connect Discord) in ORPHIX Launcher once, then you can add them.");
+  if (userId(them) === userId(me))
     throw new HttpError(400, "You cannot add yourself.");
 
-  const existing = (me.friends || {})[them.discordId];
+  const existing = (me.friends || {})[userId(them)];
   if (existing === "friend") throw new HttpError(409, "You are already friends.");
   if (existing === "outgoing") throw new HttpError(409, "You already sent them a request.");
 
   // They asked first: accept instead of sending a second invitation back.
-  if (existing === "incoming") return acceptFriend(env, uid, them.discordId);
+  if (existing === "incoming") return acceptFriend(env, uid, userId(them));
 
-  await setRelation(env, me, them.discordId, "outgoing");
-  await setRelation(env, them, me.discordId, "incoming");
-  return json(200, { ok: true });
+  await setRelation(env, me, userId(them), "outgoing");
+  await setRelation(env, them, userId(me), "incoming");
+  return json(200, { ok: true, status: "outgoing", user: await publicUser(env, userId(them)) });
 }
 
 async function acceptFriend(env, uid, otherId) {
@@ -758,7 +878,7 @@ async function acceptFriend(env, uid, otherId) {
     throw new HttpError(409, "There is no request from them to accept.");
 
   await setRelation(env, me, otherId, "friend");
-  await setRelation(env, them, me.discordId, "friend");
+  await setRelation(env, them, userId(me), "friend");
   return json(200, { ok: true });
 }
 
@@ -775,7 +895,7 @@ async function dropRelation(env, uid, otherId) {
   const me = await getJson(env, uid);
   const them = await getJson(env, `u:${otherId}`);
   await setRelation(env, me, otherId, null);
-  if (them) await setRelation(env, them, me.discordId, null);
+  if (them) await setRelation(env, them, userId(me), null);
   return json(200, { ok: true });
 }
 
@@ -783,7 +903,7 @@ async function setRelation(env, user, otherId, state) {
   user.friends = user.friends || {};
   if (state === null) delete user.friends[otherId];
   else user.friends[otherId] = state;
-  await env.ORPHIX_KV.put(`u:${user.discordId}`, JSON.stringify(user));
+  await env.ORPHIX_KV.put(`u:${userId(user)}`, JSON.stringify(user));
 }
 
 // -- messages ---------------------------------------------------------------
@@ -802,7 +922,7 @@ function conversationKey(a, b) {
 /** Both sides must be friends before either can read or write the conversation. */
 async function requireFriend(env, uid, otherId) {
   const me = await getJson(env, uid);
-  if (!me) throw new HttpError(401, "Your Discord link expired. Connect Discord again.");
+  if (!me) throw new HttpError(401, "Your ORPHIX session expired. Sign in again.");
   if ((me.friends || {})[otherId] !== "friend")
     throw new HttpError(403, "You can only message people on your friends list.");
   return me;
@@ -814,7 +934,7 @@ async function readMessages(env, url, uid) {
   const me = await requireFriend(env, uid, other);
 
   const since = Number(url.searchParams.get("since") || 0);
-  const all = (await getJson(env, conversationKey(me.discordId, other))) || [];
+  const all = (await getJson(env, conversationKey(userId(me), other))) || [];
   const messages = since > 0 ? all.filter((m) => m.at > since) : all;
   return json(200, { messages });
 }
@@ -831,15 +951,43 @@ async function sendMessage(env, request, uid) {
 
   const me = await requireFriend(env, uid, other);
 
-  const key = conversationKey(me.discordId, other);
+  const key = conversationKey(userId(me), other);
   const all = (await getJson(env, key)) || [];
-  const message = { id: token().slice(0, 12), from: me.discordId, text, at: Date.now() };
+  // Strictly increasing timestamps: clients poll with since=<last at>, and two
+  // messages inside the same millisecond must not swallow the second one.
+  const lastAt = all.length ? all[all.length - 1].at || 0 : 0;
+  const message = {
+    id: token().slice(0, 12), from: userId(me), fromName: me.username,
+    text, at: Math.max(Date.now(), lastAt + 1),
+  };
   all.push(message);
 
   // Keep the tail only; an unbounded list would eventually exceed what KV stores.
   const trimmed = all.length > MAX_MESSAGES ? all.slice(all.length - MAX_MESSAGES) : all;
   await env.ORPHIX_KV.put(key, JSON.stringify(trimmed));
   return json(200, { ok: true, message });
+}
+
+/**
+ * Every message from any friend newer than ?since=, oldest first. This is the
+ * notification poll for the launcher and the in-game mod: one request instead
+ * of one per friend. KV has no query engine, so it reads each friend's
+ * conversation list; fine at launcher-chat scale, and only the last
+ * MAX_MESSAGES per conversation exist to read.
+ */
+async function messagesSince(env, url, uid) {
+  const me = await getJson(env, uid);
+  if (!me) throw new HttpError(401, "Your ORPHIX session expired. Sign in again.");
+  const since = Number(url.searchParams.get("since") || 0);
+  const out = [];
+  for (const [otherId, state] of Object.entries(me.friends || {})) {
+    if (state !== "friend") continue;
+    const all = (await getJson(env, conversationKey(userId(me), otherId))) || [];
+    for (const m of all)
+      if (m.at > since && m.from !== userId(me)) out.push(m);
+  }
+  out.sort((a, b) => a.at - b.at);
+  return json(200, { messages: out.slice(-100), now: Date.now() });
 }
 
 // -- helpers ----------------------------------------------------------------
@@ -853,9 +1001,9 @@ class HttpError extends Error {
 
 async function requireSession(env, request) {
   const bearer = bearerToken(request);
-  if (!bearer) throw new HttpError(401, "Connect Discord first.");
+  if (!bearer) throw new HttpError(401, "Sign in to ORPHIX first (Ely.by or Discord).");
   const uid = await env.ORPHIX_KV.get(`s:${bearer}`);
-  if (!uid) throw new HttpError(401, "Your Discord link expired. Connect Discord again.");
+  if (!uid) throw new HttpError(401, "Your ORPHIX session expired. Sign in again.");
   return uid;
 }
 

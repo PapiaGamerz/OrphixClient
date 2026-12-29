@@ -2,7 +2,13 @@ package com.orphix.client.voice;
 
 import com.orphix.client.OrphixClient;
 
-import javax.sound.sampled.*;
+import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioSystem;
+import javax.sound.sampled.DataLine;
+import javax.sound.sampled.LineUnavailableException;
+import javax.sound.sampled.Mixer;
+import javax.sound.sampled.SourceDataLine;
+import javax.sound.sampled.TargetDataLine;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -11,6 +17,9 @@ import java.util.List;
  *
  * <p>The meter opens the chosen input line and reports its actual amplitude, so a player can
  * tell whether their microphone works without needing a voice server to be running.
+ *
+ * <p>Shared by every mod version; plain threads only, because the 1.20.1 build
+ * runs on Java 17 where virtual threads do not exist.
  */
 public final class VoiceDevices {
 
@@ -59,7 +68,7 @@ public final class VoiceDevices {
         TargetDataLine line = mi != null
             ? (TargetDataLine) AudioSystem.getMixer(mi).getLine(info)
             : AudioSystem.getTargetDataLine(FORMAT);
-        line.open(FORMAT);
+        line.open(FORMAT, VoiceManager.FRAME_BYTES * 4);
         return line;
     }
 
@@ -69,11 +78,11 @@ public final class VoiceDevices {
         SourceDataLine line = mi != null
             ? (SourceDataLine) AudioSystem.getMixer(mi).getLine(info)
             : AudioSystem.getSourceDataLine(FORMAT);
-        line.open(FORMAT);
+        line.open(FORMAT, VoiceManager.FRAME_BYTES * 4);
         return line;
     }
 
-    // ── microphone test ───────────────────────────────────────────────────
+    // -- microphone test ----------------------------------------------------
 
     public static boolean testing() { return testThread != null && testThread.isAlive(); }
     public static float level() { return level; }
@@ -84,7 +93,7 @@ public final class VoiceDevices {
         stopTest();
         testError = null;
         level = 0f;
-        testThread = Thread.ofVirtual().name("orphix-mic-test").start(() -> {
+        Thread t = new Thread(() -> {
             TargetDataLine line = null;
             try {
                 line = openMicrophone(deviceName);
@@ -108,10 +117,13 @@ public final class VoiceDevices {
             } catch (Exception e) {
                 testError = e.getClass().getSimpleName();
             } finally {
-                if (line != null) { line.stop(); line.close(); }
+                if (line != null) { try { line.stop(); line.close(); } catch (Exception ignored) { } }
                 level = 0f;
             }
-        });
+        }, "orphix-mic-test");
+        t.setDaemon(true);
+        testThread = t;
+        t.start();
     }
 
     public static void stopTest() {

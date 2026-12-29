@@ -3,6 +3,7 @@ package com.orphix.client.screen;
 import com.orphix.client.OrphixClient;
 import com.orphix.client.OrphixConfig;
 import com.orphix.client.module.FpsPresets;
+import com.orphix.client.module.Fullbright;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -103,20 +104,33 @@ public class OrphixSettingsScreen extends Screen {
     private void hudTab() {
         OrphixConfig c = OrphixConfig.get();
         int half = (cw - 6) / 2, y = cy + 4;
-        toggle(cx, y, half, () -> "HUD: " + onOff(c.hudEnabled), () -> c.hudEnabled = !c.hudEnabled);
-        toggle(cx + half + 6, y, half, () -> "Position: " + c.hudCorner.replace('_', ' ').toLowerCase(), () -> {
+        // The editor is where elements are moved, resized and switched on/off; the
+        // toggles below are the same switches for players who never open it.
+        addRenderableWidget(new OrphixButton(cx, y, cw, 20, "Edit HUD Layout",
+            () -> minecraft.gui.setScreen(new HudEditorScreen(this)))
+            .primary(true).hint(OrphixClient.hudEditorKeyName()));
+        y += 24;
+        toggle(cx, y, half, () -> "Info panel: " + onOff(c.hudEnabled), () -> c.hudEnabled = !c.hudEnabled);
+        toggle(cx + half + 6, y, half, () -> "Health: " + onOff(c.healthHud), () -> c.healthHud = !c.healthHud);
+        y += 24;
+        toggle(cx, y, half, () -> "Armor: " + onOff(c.armorHud), () -> c.armorHud = !c.armorHud);
+        toggle(cx + half + 6, y, half, () -> "Potions: " + onOff(c.hudPotions), () -> c.hudPotions = !c.hudPotions);
+        y += 24;
+        toggle(cx, y, half, () -> "Keystrokes: " + onOff(c.hudKeystrokes), () -> c.hudKeystrokes = !c.hudKeystrokes);
+        toggle(cx + half + 6, y, half, () -> "FPS: " + onOff(c.hudFps), () -> c.hudFps = !c.hudFps);
+        y += 24;
+        toggle(cx, y, half, () -> "Coordinates: " + onOff(c.hudCoords), () -> c.hudCoords = !c.hudCoords);
+        toggle(cx + half + 6, y, half, () -> "Memory: " + onOff(c.hudMemory), () -> c.hudMemory = !c.hudMemory);
+        y += 24;
+        toggle(cx, y, half, () -> "Zoom indicator: " + onOff(c.hudZoom), () -> c.hudZoom = !c.hudZoom);
+        // Legacy corner/scale: they only seed the info panel of a fresh or reset layout now.
+        toggle(cx + half + 6, y, half, () -> "Reset corner: " + c.hudCorner.replace('_', ' ').toLowerCase(), () -> {
             String[] corners = {"TOP_LEFT", "TOP_RIGHT", "BOTTOM_LEFT", "BOTTOM_RIGHT"};
             int i = java.util.Arrays.asList(corners).indexOf(c.hudCorner);
             c.hudCorner = corners[(i + 1) % corners.length];
         });
         y += 24;
-        toggle(cx, y, half, () -> "FPS: " + onOff(c.hudFps), () -> c.hudFps = !c.hudFps);
-        toggle(cx + half + 6, y, half, () -> "Coordinates: " + onOff(c.hudCoords), () -> c.hudCoords = !c.hudCoords);
-        y += 24;
-        toggle(cx, y, half, () -> "Memory: " + onOff(c.hudMemory), () -> c.hudMemory = !c.hudMemory);
-        toggle(cx + half + 6, y, half, () -> "Zoom indicator: " + onOff(c.hudZoom), () -> c.hudZoom = !c.hudZoom);
-        y += 24;
-        addRenderableWidget(new Slider(cx, y, cw, 0.5, 2, c.hudScale, v -> String.format("HUD scale: %d%%", Math.round(v * 100)), v -> c.hudScale = v));
+        addRenderableWidget(new Slider(cx, y, cw, 0.5, 2, c.hudScale, v -> String.format("Reset info scale: %d%%", Math.round(v * 100)), v -> c.hudScale = v));
     }
 
     private void playerTab() {
@@ -138,7 +152,26 @@ public class OrphixSettingsScreen extends Screen {
 
     private void clientTab() {
         OrphixConfig c = OrphixConfig.get();
-        int y = cy + 4;
+        int half = (cw - 6) / 2, y = cy + 4;
+        // Fullbright, a lighting feature, so it lives with the other client
+        // options. It only changes what this client draws: the brightness in
+        // Video Settings is read, never written, so Off restores the player's
+        // own lighting. Key: N by default, rebindable in Controls.
+        toggle(cx, y, cw, () -> "Fullbright: " + Fullbright.mode().label,
+            () -> Fullbright.cycle());
+        y += 24;
+        toggle(cx, y, half, () -> "Strength: " + c.fullbrightStrength + "%", () -> {
+            c.fullbrightStrength = c.fullbrightStrength >= 100 ? 25 : c.fullbrightStrength + 25;
+        });
+        addRenderableWidget(new OrphixButton(cx + half + 6, y, half, 20, "Reset",
+            () -> {
+                c.fullbrightMode = "OFF";
+                c.fullbrightStrength = 100;
+                c.save();
+                Fullbright.reset();
+                rebuildWidgets();
+            }).hint("defaults"));
+        y += 24;
         toggle(cx, y, cw, () -> "ORPHIX main menu: " + onOff(c.customMainMenu), () -> c.customMainMenu = !c.customMainMenu);
         y += 24;
         toggle(cx, y, cw, () -> "ORPHIX loading screen: " + onOff(c.customLoadingScreen), () -> c.customLoadingScreen = !c.customLoadingScreen);

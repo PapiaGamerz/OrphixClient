@@ -1,5 +1,9 @@
 {
   "key.orphix.zoom": "Zoom",
   "key.orphix.settings": "Open ORPHIX Settings",
-  "key.category.orphix.orphix": "ORPHIX Client"
+  "key.category.orphix.orphix": "ORPHIX Client",
+  "key.orphix.fullbright": "Fullbright",
+  "key.orphix.hud_editor": "Edit HUD Layout",
+  "key.orphix.voice_mute": "Mute Voice Chat",
+  "key.orphix.friends": "Open ORPHIX Friends"
 }

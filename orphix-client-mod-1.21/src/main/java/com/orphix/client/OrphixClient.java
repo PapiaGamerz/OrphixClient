@@ -2,6 +2,8 @@ package com.orphix.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.orphix.client.cosmetic.Cosmetics;
+import com.orphix.client.friends.FriendsClient;
+import com.orphix.client.screen.FriendsScreen;
 import com.orphix.client.hud.OrphixHud;
 import com.orphix.client.module.Emotes;
 import com.orphix.client.module.Zoom;
@@ -27,12 +29,16 @@ public class OrphixClient implements ClientModInitializer {
     private static KeyMapping zoomKey, settingsKey, voiceMuteKey, voiceSettingsKey, pushToTalkKey;
     private static KeyMapping fullbrightKey;
     private static KeyMapping emoteMenuKey;
+    private static KeyMapping hudEditorKey;
+    private static KeyMapping friendsKey;
     private static boolean zoomWasDown;
+    private static boolean wasInWorld;
 
     @Override
     public void onInitializeClient() {
         OrphixConfig.get();
         Cosmetics.init();
+        FriendsClient.init();
         VoiceManager.init();
 
         zoomKey = KeyBindingHelper.registerKeyBinding(
@@ -46,13 +52,20 @@ public class OrphixClient implements ClientModInitializer {
         fullbrightKey = KeyBindingHelper.registerKeyBinding(
             new KeyMapping("key.orphix.fullbright", InputConstants.Type.KEYSYM,
                 org.lwjgl.glfw.GLFW.GLFW_KEY_N, CATEGORY));
+        hudEditorKey = KeyBindingHelper.registerKeyBinding(
+            new KeyMapping("key.orphix.hud_editor", InputConstants.Type.KEYSYM,
+                org.lwjgl.glfw.GLFW.GLFW_KEY_H, CATEGORY));
+        // Friends/chat, on J (free in vanilla). Rebindable in Controls.
+        friendsKey = KeyBindingHelper.registerKeyBinding(
+            new KeyMapping("key.orphix.friends", InputConstants.Type.KEYSYM,
+                org.lwjgl.glfw.GLFW.GLFW_KEY_J, CATEGORY));
         voiceMuteKey = KeyBindingHelper.registerKeyBinding(
             new KeyMapping("key.orphix.voice_mute", InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_M, CATEGORY));
         pushToTalkKey = KeyBindingHelper.registerKeyBinding(
-            new KeyMapping("key.orphix.push_to_talk", InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_B, CATEGORY));
+            new KeyMapping("key.orphix.push_to_talk", InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_V, CATEGORY));
         // Shift is read live, so this binding is the plain V of "Shift + V".
         voiceSettingsKey = KeyBindingHelper.registerKeyBinding(
-            new KeyMapping("key.orphix.voice_settings", InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_V, CATEGORY));
+            new KeyMapping("key.orphix.voice_settings", InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_B, CATEGORY));
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             boolean down = zoomKey.isDown();
@@ -60,6 +73,11 @@ public class OrphixClient implements ClientModInitializer {
             zoomWasDown = down;
             while (settingsKey.consumeClick())
                 if (mc.screen == null) mc.setScreen(new OrphixSettingsScreen(null));
+            while (hudEditorKey.consumeClick())
+                if (mc.screen == null)
+                    mc.setScreen(new com.orphix.client.screen.HudEditorScreen(null));
+            while (friendsKey.consumeClick())
+                if (mc.screen == null) mc.setScreen(new FriendsScreen(null));
             while (emoteMenuKey.consumeClick())
                 if (mc.screen == null) mc.setScreen(new com.orphix.client.screen.EmoteWheelScreen(null));
             // Steps Off -> Auto at night -> Always on, and says which it landed on, so the
@@ -87,6 +105,21 @@ public class OrphixClient implements ClientModInitializer {
 
             // Push to talk: the microphone only transmits while the key is held.
             VoiceManager.setPushToTalkDown(pushToTalkKey.isDown() && mc.screen == null);
+
+            // Voice auto-joins on entering a world/server and leaves with it.
+            // The login mixin also triggers join; joinRoom is idempotent.
+            // The tick transition additionally covers singleplayer, where
+            // there is no login packet, and reconnects after a disconnect
+            // that the mixin path missed.
+            boolean inWorld = mc.player != null;
+            if (inWorld && !wasInWorld) {
+                VoiceManager vm = VoiceManager.instance();
+                if (vm != null) vm.joinRoom((short) 0);
+            } else if (!inWorld && wasInWorld) {
+                VoiceManager vm = VoiceManager.instance();
+                if (vm != null) vm.leaveRoom();
+            }
+            wasInWorld = inWorld;
         });
 
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("orphix", "hud"), new OrphixHud());

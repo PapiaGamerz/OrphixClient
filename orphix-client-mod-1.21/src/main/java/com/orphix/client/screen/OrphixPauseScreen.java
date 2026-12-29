@@ -90,8 +90,10 @@ public class OrphixPauseScreen extends Screen {
             () -> minecraft.setScreen(new ShaderBrowserScreen(this))).hint("Download"));
         y += bh + gap;
 
-        addRenderableWidget(new OrphixButton(left, y, full, bh, "Video",
+        addRenderableWidget(new OrphixButton(left, y, half, bh, "Video",
             () -> VideoSettings.open(minecraft, this)).hint(VideoSettings.sodiumInstalled() ? "Sodium" : null));
+        addRenderableWidget(new OrphixButton(left + half + HALF_GAP, y, half, bh, "Friends",
+            () -> minecraft.setScreen(new FriendsScreen(this))));
         y += bh + gap;
 
         // Minecraft's own screens, opened on the normal screen stack so closing them returns

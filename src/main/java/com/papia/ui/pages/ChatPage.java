@@ -22,8 +22,9 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * ORPHIX friends: people who linked their ORPHIX account to Discord. Uses the ORPHIX-native
- * friends system (Discord does not share personal friend lists with OAuth apps).
+ * ORPHIX friends: add people by Ely.by username (no Discord needed) or by
+ * Discord username. Uses the ORPHIX-native friends system (Discord does not
+ * share personal friend lists with OAuth apps).
  */
 public class ChatPage extends BasePage {
 
@@ -34,6 +35,7 @@ public class ChatPage extends BasePage {
     private Label countLabel;
     private final Timeline poll = new Timeline(new KeyFrame(Duration.seconds(30), e -> reload(false)));
     private final Set<String> seenIncoming = new HashSet<>();
+    private long newestMessageAt = -1;   // -1 = first poll only sets the watermark
     private int token;
     private boolean visible;
 
@@ -45,7 +47,7 @@ public class ChatPage extends BasePage {
         countLabel.setStyle("-fx-text-fill: #8b8b9a; -fx-background-color: #22222a; -fx-background-radius: 6;" +
                             "-fx-padding: 3 10; -fx-font-size: 12px;");
         HBox header = new HBox(12, new VBox(2, pageTitle("Friends"),
-            pageSub("Friends who use ORPHIX — linked through Discord")), countLabel, hSpacer());
+            pageSub("Friends who use ORPHIX — add by Ely.by username")), countLabel, hSpacer());
         header.setAlignment(Pos.CENTER_LEFT);
 
         body = new VBox(14);
@@ -76,11 +78,15 @@ public class ChatPage extends BasePage {
                 "Add the ORPHIX backend address in Settings → ORPHIX services to use friends.", null));
             return;
         }
-        if (!s.linked()) {
+        if (!s.friendsReady()) {
+            // Ely.by is the primary identity: no Discord connection required.
+            // Discord linking stays as the alternative for non-Ely.by accounts.
             Button connect = primaryBtn("Connect Discord");
             connect.setOnAction(e -> DiscordConnect.start(mw, () -> reload(true)));
-            body.getChildren().setAll(infoCard("Connect Discord to find your friends",
-                "Link your Discord account to add friends, see who is online and what they are playing. "
+            body.getChildren().setAll(infoCard("Sign in with Ely.by to find your friends",
+                "Friends work with your Ely.by account: add people by their Ely.by username, "
+                + "see who is online and chat, in the launcher and in game. No Discord "
+                + "connection needed. (Or connect Discord instead.) "
                 + "Only friends you accept can see your status.", connect));
             return;
         }
@@ -91,11 +97,28 @@ public class ChatPage extends BasePage {
         Thread.ofVirtual().start(() -> {
             try {
                 OrphixServices.Friends f = s.friends();
-                Platform.runLater(() -> { if (t == token) render(f); });
+                // Toast messages that arrived since the last poll, so a reply
+                // reaches the launcher even with no conversation open.
+                java.util.List<OrphixServices.Incoming> fresh = java.util.List.of();
+                try {
+                    fresh = s.messagesSince(Math.max(0, newestMessageAt));
+                } catch (Exception ignored) { }
+                boolean firstPoll = newestMessageAt < 0;
+                for (OrphixServices.Incoming m : fresh)
+                    if (m.at() > newestMessageAt) newestMessageAt = m.at();
+                if (newestMessageAt < 0) newestMessageAt = System.currentTimeMillis();
+                java.util.List<OrphixServices.Incoming> toToast = firstPoll ? java.util.List.of() : fresh;
+                Platform.runLater(() -> {
+                    if (t != token) return;
+                    for (OrphixServices.Incoming m : toToast)
+                        mw.overlay.toast((m.fromName() == null ? "Friend" : m.fromName())
+                            + ": " + m.text(), false);
+                    render(f);
+                });
             } catch (Exception ex) {
                 Platform.runLater(() -> {
                     if (t != token) return;
-                    if (!s.linked()) { reload(true); return; }
+                    if (!s.friendsReady()) { reload(true); return; }
                     body.getChildren().setAll(infoCard("Could not load friends", ex.getMessage(), null));
                 });
             }
@@ -114,7 +137,7 @@ public class ChatPage extends BasePage {
         }
 
         TextField name = new TextField();
-        name.setPromptText("Discord username of an ORPHIX player");
+        name.setPromptText("Ely.by username of an ORPHIX player");
         name.setStyle("-fx-background-color: #12122a; -fx-text-fill: #e8e8ec; -fx-prompt-text-fill: #5f5f6c;" +
                       "-fx-border-color: #2a2a30; -fx-border-radius: 8; -fx-background-radius: 8; -fx-padding: 9 12;");
         HBox.setHgrow(name, Priority.ALWAYS);
@@ -157,7 +180,7 @@ public class ChatPage extends BasePage {
         body.getChildren().add(section("FRIENDS · " + f.friends().size()));
         if (f.friends().isEmpty()) {
             body.getChildren().add(infoCard("No friends yet",
-                "Send a request using your friend's Discord username. They need to connect Discord in ORPHIX too.", null));
+                "Send a request using your friend's Ely.by username. They just need to sign in with Ely.by in ORPHIX once — no Discord needed.", null));
         }
         List<OrphixServices.Friend> sorted = f.friends().stream()
             .sorted((a, b) -> Boolean.compare(b.online(), a.online())).toList();
@@ -176,9 +199,13 @@ public class ChatPage extends BasePage {
             Button chat = primaryBtn("Chat");
             chat.setOnAction(e -> { SoundFX.click(); openConversation(fr); });
             btns.add(chat);
-            Button discord = ghostBtn("Discord");
-            discord.setOnAction(e -> LauncherConfig.openUrl("https://discord.com/users/" + fr.id()));
-            btns.add(discord);
+            // Only Discord-linked friends have a Discord profile to open;
+            // Ely.by friends (id ely:<uuid>) deliberately get no such button.
+            if ("discord".equals(fr.provider())) {
+                Button discord = ghostBtn("Discord");
+                discord.setOnAction(e -> LauncherConfig.openUrl("https://discord.com/users/" + fr.id()));
+                btns.add(discord);
+            }
             Button more = ghostBtn("⋯");
             more.setOnAction(e -> mw.overlay.menu(more, true,
                 Overlay.Item.danger(Icons.DELETE, "Remove friend", () -> mw.overlay.confirm("Remove friend",

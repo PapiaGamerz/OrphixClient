@@ -21,7 +21,7 @@ real reason rather than pretending to connect:
 |---|---|
 | Cape claim | backend running + Discord OAuth |
 | Voice chat | backend running + **UDP** port open |
-| Friends and chat | backend running + Discord OAuth |
+| Friends and chat | backend running + Ely.by sign-in (or Discord OAuth) |
 | Online presence | backend running |
 | Skin sync | backend running + a skin upload route (not implemented yet) |
 

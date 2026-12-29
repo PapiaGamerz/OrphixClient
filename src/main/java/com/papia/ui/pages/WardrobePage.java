@@ -2,6 +2,7 @@ package com.papia.ui.pages;
 
 import com.papia.manager.OfficialAuth;
 import com.papia.model.SavedAccount;
+import com.papia.services.OrphixServices;
 import com.papia.ui.*;
 import com.papia.util.LauncherConfig;
 import javafx.application.Platform;
@@ -14,6 +15,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
+import javafx.scene.control.TextField;
 import javafx.scene.layout.*;
 import javafx.stage.FileChooser;
 
@@ -31,6 +33,19 @@ public class WardrobePage extends BasePage {
     private SkinTools.Skin pending;
     private File pendingFile;
 
+    // Equipped-cape placement editor (Capes tab). The transform is saved per cape id
+    // and applied to every preview; in game the mod uses the standard position.
+    private String capeId;
+    private SkinViewer.CosmeticTransform capeTransform = new SkinViewer.CosmeticTransform();
+    private Label capeStatus;
+    private VBox capeEditor;
+    private Button capeSave, capeResetPlacement;
+    private final TextField[] capeFields = new TextField[7];
+    private int capeToken;
+    private static final String[] CAPE_LABELS =
+        {"Move X", "Move Y", "Move Z", "Rotate X°", "Rotate Y°", "Rotate Z°", "Scale"};
+    private static final double[] CAPE_STEPS = {0.25, 0.25, 0.25, 1, 1, 1, 0.05};
+
     public WardrobePage(MainWindow mw) { super(mw); }
 
     @Override public Region build() {
@@ -44,6 +59,16 @@ public class WardrobePage extends BasePage {
         preview.setPrefSize(330, 430);
         preview.setMaxWidth(430);
         preview.setStyle(CARD + "-fx-background-color: radial-gradient(center 50% 45%, radius 70%, #28124b, #0b0b20);");
+        Label dragHint = styled("Drag to rotate · Scroll to zoom", "#8f84b8", 11, false);
+        dragHint.setMouseTransparent(true);
+        StackPane.setAlignment(dragHint, Pos.BOTTOM_CENTER);
+        StackPane.setMargin(dragHint, new Insets(0, 0, 12, 0));
+        Button resetView = button("Reset view", false);
+        resetView.setMaxWidth(Region.USE_PREF_SIZE);
+        resetView.setOnAction(e -> viewer.resetView());
+        StackPane.setAlignment(resetView, Pos.TOP_RIGHT);
+        StackPane.setMargin(resetView, new Insets(12, 12, 0, 0));
+        preview.getChildren().addAll(dragHint, resetView);
 
         VBox edit = new VBox(12);
         edit.setPadding(new Insets(20));
@@ -78,7 +103,7 @@ public class WardrobePage extends BasePage {
             + "-fx-background-radius: 14; -fx-border-color: rgba(178,126,255,.68);"
             + "-fx-border-radius: 14;");
         Label plusTitle = styled("👑  Orphix Plus", "#f1d18a", 17, true);
-        Label plusText = styled("✨ Premium cosmetics are checked by your ORPHIX account.", "#d1c4f2", 12, false);
+        Label plusText = styled("✨ Capes and Nova Skin are checked by your ORPHIX account — nothing is unlocked locally.", "#d1c4f2", 12, false);
         Button plus = button("View Plans & Entitlements", true);
         plus.setOnAction(e -> mw.switchPage("looks"));
         plusBanner.getChildren().addAll(plusTitle, plusText, plus);
@@ -128,11 +153,168 @@ public class WardrobePage extends BasePage {
 
     private VBox capePanel() {
         VBox panel = categoryPanel("ORPHIX Capes",
-            "Capes and their ownership are managed by the ORPHIX account service. No fake local ownership is shown.");
+            "Capes and their ownership are managed by the ORPHIX account service. No fake local ownership is shown. "
+            + "When a cape is equipped it appears on the model; drag the model to rotate it.");
+        capeStatus = styled("Checking your equipped cape…", "#c7b6f4", 12, false);
+        capeStatus.setWrapText(true);
+
+        capeEditor = new VBox(6);
+        capeEditor.getChildren().add(styled("Cape placement (preview)", "#ffffff", 13, true));
+        for (int i = 0; i < CAPE_LABELS.length; i++) capeEditor.getChildren().add(capeRow(i));
+        Label note = styled("Placement is saved per cape and used by the launcher previews. "
+            + "In game the cape keeps the standard position.", "#aaa3c0", 11, false);
+        note.setWrapText(true);
+        capeEditor.getChildren().add(note);
+
+        capeResetPlacement = button("Reset placement", false);
+        capeResetPlacement.setOnAction(e -> {
+            capeTransform = new SkinViewer.CosmeticTransform();
+            syncCapeFields();
+            viewer.applyCapeTransform(capeTransform);
+            capeStatus.setText("Placement reset — press Save placement to keep it.");
+        });
+        capeSave = button("Save placement", true);
+        capeSave.setOnAction(e -> saveCapePlacement());
+        HBox actions = new HBox(8, capeResetPlacement, capeSave);
+        HBox.setHgrow(capeResetPlacement, Priority.ALWAYS);
+        HBox.setHgrow(capeSave, Priority.ALWAYS);
+
         Button manage = button("Open Cape & Account Entitlements", true);
         manage.setOnAction(e -> mw.switchPage("looks"));
-        panel.getChildren().add(manage);
+        panel.getChildren().addAll(capeStatus, capeEditor, actions, manage);
+        setCapeEditorEnabled(false);
         return panel;
+    }
+
+    private HBox capeRow(int index) {
+        Label label = styled(CAPE_LABELS[index], "#c7b6f4", 12, false);
+        label.setMinWidth(86);
+        Button minus = button("−", false);
+        minus.setMaxWidth(38);
+        minus.setOnAction(e -> nudgeCape(index, -CAPE_STEPS[index]));
+        TextField field = new TextField("0");
+        field.setPrefWidth(76);
+        field.setStyle("-fx-background-color: #17132f; -fx-text-fill: white;"
+            + "-fx-border-color: rgba(151,104,255,.42); -fx-border-radius: 8;"
+            + "-fx-background-radius: 8; -fx-alignment: center;");
+        field.setOnAction(e -> commitCapeField(index));
+        field.focusedProperty().addListener((o, was, now) -> { if (!now) commitCapeField(index); });
+        capeFields[index] = field;
+        Button plus = button("+", false);
+        plus.setMaxWidth(38);
+        plus.setOnAction(e -> nudgeCape(index, CAPE_STEPS[index]));
+        HBox row = new HBox(8, label, minus, field, plus);
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
+    }
+
+    private double capeValue(int i) {
+        return switch (i) {
+            case 0 -> capeTransform.x; case 1 -> capeTransform.y; case 2 -> capeTransform.z;
+            case 3 -> capeTransform.rotX; case 4 -> capeTransform.rotY; case 5 -> capeTransform.rotZ;
+            default -> capeTransform.scale;
+        };
+    }
+
+    private void setCapeValue(int i, double v) {
+        switch (i) {
+            case 0 -> capeTransform.x = v; case 1 -> capeTransform.y = v; case 2 -> capeTransform.z = v;
+            case 3 -> capeTransform.rotX = v; case 4 -> capeTransform.rotY = v; case 5 -> capeTransform.rotZ = v;
+            default -> capeTransform.scale = v;
+        }
+        capeTransform = capeTransform.clamped();
+    }
+
+    private void nudgeCape(int i, double delta) {
+        setCapeValue(i, Math.round((capeValue(i) + delta) * 100.0) / 100.0);
+        syncCapeFields();
+        viewer.applyCapeTransform(capeTransform);
+    }
+
+    private void commitCapeField(int i) {
+        try {
+            setCapeValue(i, Double.parseDouble(capeFields[i].getText().trim()));
+            viewer.applyCapeTransform(capeTransform);
+        } catch (Exception ignored) {
+            // fall through: sync restores the last good value
+        }
+        syncCapeFields();
+    }
+
+    private void syncCapeFields() {
+        for (int i = 0; i < capeFields.length; i++)
+            if (capeFields[i] != null)
+                capeFields[i].setText(String.valueOf(Math.round(capeValue(i) * 100.0) / 100.0));
+    }
+
+    private void setCapeEditorEnabled(boolean on) {
+        if (capeEditor != null) capeEditor.setDisable(!on);
+        if (capeSave != null) capeSave.setDisable(!on);
+        if (capeResetPlacement != null) capeResetPlacement.setDisable(!on);
+    }
+
+    private void saveCapePlacement() {
+        if (capeId == null) return;
+        try {
+            SkinTools.saveCosmeticTransform(mw, capeId, capeTransform);
+            capeStatus.setText("Placement saved for this cape.");
+        } catch (Exception ex) {
+            capeStatus.setText("Could not save placement: " + ex.getMessage());
+        }
+    }
+
+    /** Puts the account's equipped cape (only an equipped one) on the wardrobe model. */
+    private void refreshCape() {
+        int token = ++capeToken;
+        Thread.ofVirtual().start(() -> {
+            String id = null;
+            javafx.scene.image.Image img = null;
+            String status;
+            try {
+                if (!mw.services.linked()) {
+                    status = "Connect Discord on the Looks page to claim and equip the ORPHIX cape.";
+                } else {
+                    OrphixServices.Me me = mw.services.me();
+                    String equipped = me.equipped();
+                    OrphixServices.Cape worn = equipped == null ? null
+                        : me.capes().stream()
+                            .filter(c -> equipped.equals(c.id()) && c.owned())
+                            .findFirst().orElse(null);
+                    if (worn == null) {
+                        status = "No cape equipped. Claim or equip one on the Looks page.";
+                    } else if (worn.textureUrl() == null || worn.textureUrl().isBlank()) {
+                        status = "Your equipped cape has no texture to preview yet.";
+                    } else {
+                        javafx.scene.image.Image loaded =
+                            new javafx.scene.image.Image(worn.textureUrl(), false);
+                        if (loaded.isError()) {
+                            status = "Cape texture could not be loaded.";
+                        } else {
+                            id = worn.id();
+                            img = loaded;
+                            status = "Equipped cape: " + worn.name()
+                                + ". Adjust its preview placement below.";
+                        }
+                    }
+                }
+            } catch (Exception ex) {
+                status = "Cape check failed: " + ex.getMessage();
+            }
+            final String capeIdFinal = id;
+            final javafx.scene.image.Image capeImg = img;
+            final String statusFinal = status;
+            Platform.runLater(() -> {
+                if (token != capeToken || viewer == null) return;
+                capeId = capeIdFinal;
+                capeTransform = capeId == null
+                    ? new SkinViewer.CosmeticTransform()
+                    : SkinTools.loadCosmeticTransform(mw, capeId);
+                viewer.setCape(capeImg, capeTransform);
+                if (capeStatus != null) capeStatus.setText(statusFinal);
+                syncCapeFields();
+                setCapeEditorEnabled(capeId != null);
+            });
+        });
     }
 
     private VBox emotePanel() {
@@ -145,7 +327,7 @@ public class WardrobePage extends BasePage {
         return panel;
     }
 
-    @Override public void onShow() { refreshSkin(); }
+    @Override public void onShow() { refreshSkin(); refreshCape(); }
 
     private void refreshSkin() {
         SavedAccount account = mw.accounts.active();
@@ -160,12 +342,20 @@ public class WardrobePage extends BasePage {
             skinStatus.setText("Add an account to open its wardrobe.");
             return;
         }
+        boolean noCustomSkin = !account.isMicrosoft() && !account.isElyBy()
+            && !SkinTools.hasSaved(mw, account);
         Thread.ofVirtual().start(() -> {
             SkinTools.Skin skin = SkinTools.resolve(mw, account);
             Platform.runLater(() -> {
                 if (pending != null || mw.accounts.active() != account) return;
-                if (skin != null) viewer.setSkin(skin);
-                else skinStatus.setText("Skin preview is unavailable while offline.");
+                if (skin != null) {
+                    viewer.setSkin(skin);
+                    // resolve() falls back to the game's default Steve when an offline
+                    // account has no skin of its own; say so instead of presenting
+                    // Steve as this player's skin.
+                    if (noCustomSkin) skinStatus.setText(
+                        "Default Steve preview — no custom skin saved for this account yet.");
+                } else skinStatus.setText("Skin preview is unavailable while offline.");
             });
         });
     }

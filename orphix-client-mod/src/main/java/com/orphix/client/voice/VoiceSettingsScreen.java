@@ -98,6 +98,9 @@ public class VoiceSettingsScreen extends Screen {
     public void extractRenderState(GuiGraphicsExtractor g) {
         String title = "ORPHIX Voice Chat";
         g.text(font, title, (width - font.width(title)) / 2, 36, ACCENT, false);
+        VoiceManager vm = VoiceManager.instance();
+        String status = vm == null ? "Voice unavailable" : vm.status();
+        g.text(font, status, (width - font.width(status)) / 2, 226, DIM, false);
         super.extractRenderState(g);
     }
 

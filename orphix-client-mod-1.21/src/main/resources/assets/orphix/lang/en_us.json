@@ -6,5 +6,7 @@
   "key.orphix.voice_mute": "Mute Voice Chat",
   "key.orphix.push_to_talk": "Push to Talk",
   "key.orphix.voice_settings": "Voice Settings (hold Shift)",
-  "key.orphix.fullbright": "Fullbright"
+  "key.orphix.fullbright": "Fullbright",
+  "key.orphix.hud_editor": "HUD Editor",
+  "key.orphix.friends": "Open ORPHIX Friends"
 }

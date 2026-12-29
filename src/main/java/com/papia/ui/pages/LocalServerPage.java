@@ -595,8 +595,7 @@ public class LocalServerPage extends BasePage {
     private void openFolder() {
         if (current == null) return;
         try {
-            new ProcessBuilder("explorer.exe",
-                current.dir().resolve(cwd.replace('/', '\\')).toString()).start();
+            com.papia.util.Os.openInFileManager(current.dir().resolve(cwd));
         } catch (Exception e) {
             mw.overlay.toast("Could not open the folder: " + e.getMessage(), true);
         }

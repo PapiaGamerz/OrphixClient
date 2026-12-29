@@ -214,7 +214,7 @@ public final class DiscordRPC {
     }
 
     private static void open(int index) throws IOException {
-        boolean windows = System.getProperty("os.name").toLowerCase().contains("win");
+        boolean windows = Os.isWindows();
         if (windows) {
             final RandomAccessFile raf =
                 new RandomAccessFile("\\\\.\\pipe\\discord-ipc-" + index, "rw");
@@ -232,13 +232,9 @@ public final class DiscordRPC {
                 }
             };
         } else {
-            String base = firstNonNull(System.getenv("XDG_RUNTIME_DIR"),
-                                       System.getenv("TMPDIR"),
-                                       System.getenv("TMP"),
-                                       System.getenv("TEMP"),
-                                       "/tmp");
-            // Normal, Snap and Flatpak Discord locations
-            String[] dirs = { base, base + "/snap.discord", base + "/app/com.discordapp.Discord" };
+            // macOS Discord puts discord-ipc-N in $TMPDIR; Linux uses $XDG_RUNTIME_DIR
+            // (plus Snap/Flatpak subfolders). Os knows which list applies here.
+            java.util.List<String> dirs = Os.discordIpcDirs();
             File sock = null;
             for (String d : dirs) {
                 File f = new File(d, "discord-ipc-" + index);
