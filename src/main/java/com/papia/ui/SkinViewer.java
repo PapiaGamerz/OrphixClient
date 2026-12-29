@@ -17,8 +17,18 @@ import javafx.scene.shape.CullFace;
 import javafx.scene.shape.MeshView;
 import javafx.scene.shape.TriangleMesh;
 import javafx.scene.transform.Rotate;
+import javafx.scene.transform.Scale;
 
-/** Rotatable 3D Minecraft player preview. Drag with the mouse to rotate. */
+/**
+ * Rotatable 3D Minecraft player preview. Drag with the mouse to rotate.
+ *
+ * <p>Model space is the vanilla 32px-tall player, mapped to JavaFX (y down, front
+ * toward -Z) by {@code yFx = 14 - yMc}: head 8x8x8 at yMc 24..32 (yFx -18..-10),
+ * torso 8x12x4 at yMc 12..24 (yFx -10..2), arms 4px (classic) or 3px (slim) wide
+ * spanning x 4..8 / 4..7 from each shoulder, legs 4x12x4 at yMc 0..12 centred on
+ * x +/-2. The outer layer (hat/jacket/sleeves/trousers) is separate geometry grown
+ * by 0.5px (hat) / 0.25px (body parts), as in game, not flattened into the base.
+ */
 public class SkinViewer extends StackPane {
 
     // Render both sides so the rear skin faces are never discarded by winding/culling differences.
@@ -32,6 +42,41 @@ public class SkinViewer extends StackPane {
     private Group wavingArm;
     private Group capeNode;
     private Image capeImage;
+    private CosmeticTransform capeTransform = new CosmeticTransform();
+
+    /**
+     * Placement of a cosmetic (the ORPHIX cape) on the preview model: XYZ offset in
+     * model pixels, XYZ rotation in degrees about the shoulder line, uniform scale.
+     * Defaults are the standard in-game cape position.
+     */
+    public static final class CosmeticTransform {
+        public double x, y, z;
+        public double rotX, rotY, rotZ;
+        public double scale = 1.0;
+
+        public CosmeticTransform copy() {
+            CosmeticTransform t = new CosmeticTransform();
+            t.x = x; t.y = y; t.z = z;
+            t.rotX = rotX; t.rotY = rotY; t.rotZ = rotZ;
+            t.scale = scale;
+            return t;
+        }
+
+        /** Keeps a hand-edited or stale saved transform from losing the cosmetic. */
+        public CosmeticTransform clamped() {
+            CosmeticTransform t = copy();
+            t.x = clamp(t.x, -8, 8); t.y = clamp(t.y, -8, 8); t.z = clamp(t.z, -8, 8);
+            t.rotX = clamp(t.rotX, -180, 180);
+            t.rotY = clamp(t.rotY, -180, 180);
+            t.rotZ = clamp(t.rotZ, -180, 180);
+            t.scale = clamp(t.scale, 0.5, 1.5);
+            return t;
+        }
+
+        private static double clamp(double v, double lo, double hi) {
+            return Double.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo == 0.5 ? 1.0 : 0.0;
+        }
+    }
     /** Positive tilts the hem away from the body; the top stays on the shoulders. */
     private static final double CAPE_HANG_DEGREES = 6;
     private boolean dragging;
@@ -99,7 +144,15 @@ public class SkinViewer extends StackPane {
 
     public void dispose() { spin.stop(); }
 
-    public void clear() { model.getChildren().clear(); capeNode = null; }
+    public void clear() {
+        model.getChildren().clear();
+        capeNode = null;
+        // Drop the cape too: keeping it meant the previous account's cape reappeared
+        // on the next account's model until its own cape check finished.
+        capeImage = null;
+        capeTransform = new CosmeticTransform();
+        wavingArm = null;
+    }
 
     public void resetView() {
         rotY.setAngle(25);
@@ -137,31 +190,48 @@ public class SkinViewer extends StackPane {
 
     public void setSkin(SkinTools.Skin skin) {
         model.getChildren().clear();
+        capeNode = null;
         wavingArm = null;
         wavePose.setAngle(0);
         if (skin == null) return;
 
-        Image composited = composite(skin.image);
-        PhongMaterial mat = new PhongMaterial(Color.WHITE);
-        mat.setDiffuseMap(SkinTools.upscale(composited, 8));
+        // Base layer is opaque in game; the outer layer keeps its alpha so a hat or
+        // jacket only covers where the skin actually paints it. They are separate
+        // boxes grown like the vanilla model (hat +0.5, jacket/sleeves/trousers
+        // +0.25) instead of being flattened onto the base texture.
+        PhongMaterial base = new PhongMaterial(Color.WHITE);
+        base.setDiffuseMap(SkinTools.upscale(SkinTools.opaque(skin.image), 8));
+        PhongMaterial outer = new PhongMaterial(Color.WHITE);
+        outer.setDiffuseMap(SkinTools.upscale(skin.image, 8));
 
         int aw = skin.slim ? 3 : 4;
-        double ax = 4 + aw / 2.0;
+        double ax = 4 + aw / 2.0;   // classic centre +/-6 (x 4..8), slim +/-5.5 (x 4..7)
 
-        wavingArm = new Group(box(-ax, 6, 0, aw, 12, 4, 0, 40, 16, mat));
+        // Right arm (player's right, viewer left) in its own group for the wave.
+        // Group origin is the shoulder line (yFx -10); the arm cube hangs y 0..12
+        // below it. The vanilla arm pivot is x -5, 2px below the shoulder, for both
+        // classic and slim arms -- pivoting lower (this used to pivot at y 10, near
+        // the wrist) makes the whole arm orbit instead of rotating at the shoulder.
+        wavingArm = new Group(
+            box(-ax, 6, 0, aw, 12, 4, 0, 40, 16, base),
+            box(-ax, 6, 0, aw, 12, 4, 0.25, 40, 32, outer));
         wavingArm.setTranslateY(-10);
-        // Minecraft arms rotate from the shoulder joint. The skin cube is positioned
-        // below that joint, so pivoting at the group's origin made the hand drift sideways.
-        wavePose.setPivotX(-ax);
-        wavePose.setPivotY(10);
+        wavePose.setPivotX(-5);
+        wavePose.setPivotY(2);
+        wavePose.setPivotZ(0);
         wavingArm.getTransforms().add(wavePose);
         model.getChildren().addAll(
-            box(0, -14, 0, 8, 8, 8, 0, 0, 0, mat),
-            box(0, -4, 0, 8, 12, 4, 0, 16, 16, mat),
-            wavingArm,
-            box(ax, -4, 0, aw, 12, 4, 0, 32, 48, mat),
-            box(-2, 8, 0, 4, 12, 4, 0, 0, 16, mat),
-            box(2, 8, 0, 4, 12, 4, 0, 16, 48, mat));
+            box(0, -14, 0, 8, 8, 8, 0, 0, 0, base),            // head
+            box(0, -14, 0, 8, 8, 8, 0.5, 32, 0, outer),        // hat
+            box(0, -4, 0, 8, 12, 4, 0, 16, 16, base),          // torso
+            box(0, -4, 0, 8, 12, 4, 0.25, 16, 32, outer),      // jacket
+            wavingArm,                                          // right arm + sleeve
+            box(ax, -4, 0, aw, 12, 4, 0, 32, 48, base),        // left arm
+            box(ax, -4, 0, aw, 12, 4, 0.25, 48, 48, outer),    // left sleeve
+            box(-2, 8, 0, 4, 12, 4, 0, 0, 16, base),           // right leg
+            box(-2, 8, 0, 4, 12, 4, 0.25, 0, 32, outer),       // right trouser
+            box(2, 8, 0, 4, 12, 4, 0, 16, 48, base),           // left leg
+            box(2, 8, 0, 4, 12, 4, 0.25, 0, 48, outer));       // left trouser
 
         // Rebuilding the body drops the cape with it, so put it back.
         if (capeImage != null) buildCape();
@@ -175,13 +245,29 @@ public class SkinViewer extends StackPane {
      * as they keep those proportions, which is how a 512x256 cape works unchanged.
      */
     public void setCape(Image cape) {
+        setCape(cape, null);
+    }
+
+    /** As {@link #setCape(Image)}, with a saved placement for this cosmetic. */
+    public void setCape(Image cape, CosmeticTransform transform) {
         capeImage = cape;
+        capeTransform = transform == null ? new CosmeticTransform() : transform.clamped();
         if (capeNode != null) {
             model.getChildren().remove(capeNode);
             capeNode = null;
         }
         if (cape != null && !model.getChildren().isEmpty()) buildCape();
     }
+
+    /** Moves the cape already on the model; used by the wardrobe placement editor. */
+    public void applyCapeTransform(CosmeticTransform transform) {
+        capeTransform = transform == null ? new CosmeticTransform() : transform.clamped();
+        if (capeNode != null) layoutCape();
+    }
+
+    public CosmeticTransform capeTransform() { return capeTransform.copy(); }
+
+    public boolean hasCape() { return capeNode != null; }
 
     private void buildCape() {
         PhongMaterial mat = new PhongMaterial(Color.WHITE);
@@ -200,18 +286,38 @@ public class SkinViewer extends StackPane {
         MeshView cloth = box(0, cy, cz, w, h, d, 0, 0, 0, mat, 64, 32, true);
 
         capeNode = new Group(cloth);
-
-        // A cape hangs away from the back rather than flat against it. The pivot is the top
-        // outer edge, so the hem swings out while no corner rises above the shoulder line and
-        // none dips inside the torso. Pivoting at the model origin instead was what put the
-        // cape in front of the player.
-        Rotate hang = new Rotate(CAPE_HANG_DEGREES, Rotate.X_AXIS);
-        hang.setPivotX(0);
-        hang.setPivotY(shoulders);
-        hang.setPivotZ(backFace + d);
-        capeNode.getTransforms().add(hang);
-
+        layoutCape();
         model.getChildren().add(capeNode);
+    }
+
+    /**
+     * Positions the cape node from {@link #capeTransform}.
+     *
+     * <p>A cape hangs away from the back rather than flat against it, so the default
+     * placement already includes a small hang angle. Rotation and scale pivot on the
+     * top outer edge (the shoulder line), so the hem swings out while no corner rises
+     * above the shoulders and none dips inside the torso. Pivoting at the model origin
+     * instead was what put the cape in front of the player.
+     */
+    private void layoutCape() {
+        final double shoulders = -10, backFace = 2, d = 1;
+        CosmeticTransform t = capeTransform;
+        capeNode.setTranslateX(t.x);
+        capeNode.setTranslateY(t.y);
+        capeNode.setTranslateZ(t.z);
+        Rotate rx = new Rotate(CAPE_HANG_DEGREES + t.rotX, Rotate.X_AXIS);
+        Rotate ry = new Rotate(t.rotY, Rotate.Y_AXIS);
+        Rotate rz = new Rotate(t.rotZ, Rotate.Z_AXIS);
+        Scale sc = new Scale(t.scale, t.scale, t.scale);
+        for (Rotate r : new Rotate[]{rx, ry, rz}) {
+            r.setPivotX(0);
+            r.setPivotY(shoulders);
+            r.setPivotZ(backFace + d);
+        }
+        sc.setPivotX(0);
+        sc.setPivotY(shoulders);
+        sc.setPivotZ(backFace + d);
+        capeNode.getTransforms().setAll(rz, ry, rx, sc);
     }
 
     /** Play a short wave on the currently previewed 3D skin. */
@@ -219,35 +325,6 @@ public class SkinViewer extends StackPane {
         if (wavingArm == null) return;
         waveStarted = System.nanoTime();
         spin.start();
-    }
-
-    private static Image composite(Image src) {
-        int w = (int) src.getWidth(), h = (int) src.getHeight();
-        PixelReader pr = src.getPixelReader();
-        WritableImage out = new WritableImage(w, h);
-        PixelWriter pw = out.getPixelWriter();
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-                pw.setArgb(x, y, pr.getArgb(x, y) | 0xFF000000);
-        int[][] map = {
-            {32, 0, 0, 0, 32, 16},
-            {16, 32, 16, 16, 24, 16},
-            {40, 32, 40, 16, 16, 16},
-            {48, 48, 32, 48, 16, 16},
-            {0, 32, 0, 16, 16, 16},
-            {0, 48, 16, 48, 16, 16},
-        };
-        for (int[] m : map) {
-            for (int dy = 0; dy < m[5]; dy++)
-                for (int dx = 0; dx < m[4]; dx++) {
-                    int sx = m[0] + dx, sy = m[1] + dy;
-                    if (sx >= w || sy >= h) continue;
-                    int argb = pr.getArgb(sx, sy);
-                    if ((argb >>> 24) > 0)
-                        pw.setArgb(m[2] + dx, m[3] + dy, argb | 0xFF000000);
-                }
-        }
-        return out;
     }
 
     /** Box whose UVs follow the Minecraft skin layout (origin u,v on a 64x64 texture). */
@@ -281,10 +358,11 @@ public class SkinViewer extends StackPane {
                          double w, double h, double d, double inf,
                          int u, int v, PhongMaterial mat, int sheetW, int sheetH,
                          boolean swapFacing) {
-        // Expand outer layers only in X/Z. Do not expand vertically: that made
-        // the jacket/sleeve texture intrude into the neck/head area.
+        // Grow on every axis, like the vanilla outer layer (hat +0.5, jacket /
+        // sleeves / trousers +0.25). Growing only X/Z left the hat's top face level
+        // with the head's, so hair painted on top z-fought instead of sitting proud.
         float hx = (float) (w / 2 + inf);
-        float hy = (float) (h / 2);
+        float hy = (float) (h / 2 + inf);
         float hz = (float) (d / 2 + inf);
         int iw = (int) w, ih = (int) h, id = (int) d;
 

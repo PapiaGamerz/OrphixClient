@@ -50,6 +50,8 @@ public final class HudLayout {
     }
 
     public String preset = "Orphix Default";
+    /** Editor preference: snap dragged elements to an 8px grid. */
+    public boolean gridSnap = true;
     public Map<String, Slot> slots = new LinkedHashMap<>();
 
     /** Fresh layout: the ORPHIX default arrangement. */
@@ -185,9 +187,17 @@ public final class HudLayout {
         return this;
     }
 
+    /** Deep copy used as the editor's Cancel snapshot. */
+    public HudLayout snapshot() {
+        HudLayout l = new HudLayout();
+        l.copyFrom(this);
+        return l;
+    }
+
     /** Replaces every slot with another layout's, keeping this instance live for the HUD. */
     public void copyFrom(HudLayout other) {
         preset = other.preset;
+        gridSnap = other.gridSnap;
         slots.clear();
         for (Map.Entry<String, Slot> e : other.slots.entrySet()) slots.put(e.getKey(), e.getValue().copy());
     }

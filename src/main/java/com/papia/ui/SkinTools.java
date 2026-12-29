@@ -192,7 +192,12 @@ public final class SkinTools {
                 com.papia.manager.ElyBySkins.fetch(username, false);
             if (t == null || t.skinUrl() == null) return null;
             Image img = new Image(t.skinUrl(), false);
-            return img.isError() ? null : new Skin(img, t.slim());
+            if (img.isError()) return null;
+            // Ely.by can serve a legacy 64x32 (or HD) sheet; the viewer samples a
+            // 64x64 layout, so normalize instead of handing it raw pixels whose left
+            // limbs would sample outside the image.
+            Image norm = normalizeExternal(img);
+            return norm == null ? null : new Skin(norm, t.slim());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return null;
@@ -215,13 +220,25 @@ public final class SkinTools {
                     java.nio.charset.StandardCharsets.UTF_8);
                 var tex = com.google.gson.JsonParser.parseString(decoded).getAsJsonObject().getAsJsonObject("textures");
                 if (tex == null || !tex.has("SKIN")) return steve(mw);   // the account uses a default skin
-                String url = tex.getAsJsonObject("SKIN").get("url").getAsString().replace("http://", "https://");
+                var skinObj = tex.getAsJsonObject("SKIN");
+                String url = skinObj.get("url").getAsString().replace("http://", "https://");
                 download(url, cache);
+                // The profile says which model the account uses; the pixel heuristic
+                // alone misreads slim skins with painted sleeves. Remember it beside
+                // the cached PNG so the offline fallback keeps the right arm width.
+                boolean slim = skinObj.has("metadata") && skinObj.get("metadata").isJsonObject()
+                    && "slim".equals(skinObj.getAsJsonObject("metadata").has("model")
+                        ? skinObj.getAsJsonObject("metadata").get("model").getAsString() : "");
+                Files.writeString(cache.resolveSibling(cache.getFileName() + ".model"),
+                    slim ? "slim" : "classic");
             }
         } catch (Exception ignored) {
             // offline or rate limited: fall back to the last cached copy
         }
-        try { return Files.isRegularFile(cache) ? read(cache.toFile()) : null; } catch (Exception e) { return null; }
+        try {
+            if (!Files.isRegularFile(cache)) return null;
+            return read(cache.toFile(), readModel(cache));
+        } catch (Exception e) { return null; }
     }
 
     public static Skin steve(MainWindow mw) {
@@ -284,7 +301,9 @@ public final class SkinTools {
             boolean r = true, l = true;
             for (int y = 20; y < 32; y++) {
                 if ((pr.getArgb(47, y) >>> 24) != 0) r = false;
-                if ((pr.getArgb(55, y) >>> 24) != 0) l = false;
+                // Left arm front is x 36..39; x 55 is the left *sleeve*, so checking
+                // it made slim skins with painted sleeves read as classic.
+                if ((pr.getArgb(39, y) >>> 24) != 0) l = false;
             }
             slim = r && l;
         }
@@ -319,11 +338,85 @@ public final class SkinTools {
         return out;
     }
 
+    /**
+     * Normalizes a skin image fetched from a service to 64x64, or null when it is not
+     * a skin sheet at all (wrong proportions), so callers fall back gracefully instead
+     * of rendering garbage. HD sheets (whole multiples of 64) are sampled down.
+     */
+    public static Image normalizeExternal(Image img) {
+        if (img == null || img.isError() || img.getPixelReader() == null) return null;
+        int w = (int) img.getWidth(), h = (int) img.getHeight();
+        if (w < 64 || w % 64 != 0 || (h != w && h != w / 2)) return null;
+        int k = w / 64;
+        if (k == 1) return normalize(img, h);
+        PixelReader pr = img.getPixelReader();
+        WritableImage small = new WritableImage(64, h / k);
+        PixelWriter pw = small.getPixelWriter();
+        for (int y = 0; y < h / k; y++)
+            for (int x = 0; x < 64; x++)
+                pw.setArgb(x, y, pr.getArgb(x * k, y * k));
+        return normalize(small, h / k);
+    }
+
     private static void flip(PixelReader pr, PixelWriter pw,
                              int sx, int sy, int w, int h, int dx, int dy) {
         for (int j = 0; j < h; j++)
             for (int i = 0; i < w; i++)
                 pw.setArgb(dx + (w - 1 - i), dy + j, pr.getArgb(sx + i, sy + j));
+    }
+
+    // ── Cosmetic preview placement ────────────────────────────────────────────
+    // Saved per cosmetic id (the cape), so each cape keeps its own placement in the
+    // wardrobe/home/looks previews. This is preview placement only: the game mod
+    // renders the cape at the standard position regardless.
+
+    private static Path cosmeticFile(MainWindow mw, String cosmeticId) {
+        String safe = String.valueOf(cosmeticId).replaceAll("[^A-Za-z0-9_.-]", "_");
+        return mw.pm.getDataRoot().resolve("cosmetics").resolve(safe + ".properties");
+    }
+
+    public static SkinViewer.CosmeticTransform loadCosmeticTransform(MainWindow mw, String cosmeticId) {
+        SkinViewer.CosmeticTransform t = new SkinViewer.CosmeticTransform();
+        if (cosmeticId == null || cosmeticId.isBlank()) return t;
+        Path f = cosmeticFile(mw, cosmeticId);
+        if (!Files.isRegularFile(f)) return t;
+        try (var in = Files.newInputStream(f)) {
+            java.util.Properties p = new java.util.Properties();
+            p.load(in);
+            t.x = num(p, "x"); t.y = num(p, "y"); t.z = num(p, "z");
+            t.rotX = num(p, "rotX"); t.rotY = num(p, "rotY"); t.rotZ = num(p, "rotZ");
+            t.scale = p.containsKey("scale") ? num(p, "scale") : 1.0;
+        } catch (Exception ignored) {
+            return new SkinViewer.CosmeticTransform();
+        }
+        return t.clamped();
+    }
+
+    public static void saveCosmeticTransform(MainWindow mw, String cosmeticId,
+                                             SkinViewer.CosmeticTransform transform) throws IOException {
+        if (cosmeticId == null || cosmeticId.isBlank()) return;
+        Path f = cosmeticFile(mw, cosmeticId);
+        SkinViewer.CosmeticTransform t = transform.clamped();
+        boolean standard = t.x == 0 && t.y == 0 && t.z == 0
+            && t.rotX == 0 && t.rotY == 0 && t.rotZ == 0 && t.scale == 1.0;
+        if (standard) { Files.deleteIfExists(f); return; }
+        Files.createDirectories(f.getParent());
+        java.util.Properties p = new java.util.Properties();
+        p.setProperty("x", Double.toString(t.x));
+        p.setProperty("y", Double.toString(t.y));
+        p.setProperty("z", Double.toString(t.z));
+        p.setProperty("rotX", Double.toString(t.rotX));
+        p.setProperty("rotY", Double.toString(t.rotY));
+        p.setProperty("rotZ", Double.toString(t.rotZ));
+        p.setProperty("scale", Double.toString(t.scale));
+        Path tmp = f.resolveSibling(f.getFileName() + ".part");
+        try (var out = Files.newOutputStream(tmp)) { p.store(out, "ORPHIX cosmetic preview placement"); }
+        replace(tmp, f);
+    }
+
+    private static double num(java.util.Properties p, String key) {
+        try { return Double.parseDouble(p.getProperty(key, "0")); }
+        catch (Exception e) { return 0; }
     }
 
     // ── Image helpers ─────────────────────────────────────────────────────────

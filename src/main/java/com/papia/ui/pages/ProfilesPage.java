@@ -999,7 +999,29 @@ public class ProfilesPage extends BasePage {
     //  VISUAL HELPERS
     // ══════════════════════════════════════════════════════════════════════
 
-    /** Procedural blocky landscape used as version / profile artwork. */
+    private static javafx.scene.image.Image heroImage;
+    private static boolean heroTried;
+
+    /** The launcher's own bundled artwork, or null when the resource is missing. */
+    private static javafx.scene.image.Image heroImage() {
+        if (!heroTried) {
+            heroTried = true;
+            try (var in = ProfilesPage.class.getResourceAsStream("/images/hero-bg.jpg")) {
+                if (in != null) {
+                    javafx.scene.image.Image img = new javafx.scene.image.Image(in);
+                    if (!img.isError() && img.getWidth() > 0) heroImage = img;
+                }
+            } catch (Exception ignored) { }
+        }
+        return heroImage;
+    }
+
+    /**
+     * Version / profile cover: the bundled ORPHIX artwork under a violet shade with
+     * the real version number, falling back to a procedural blocky landscape when
+     * the image resource is unavailable. No stock or third-party artwork is implied
+     * to be a screenshot of the version.
+     */
     private StackPane cover(String version, double h, double fontSize) {
         String[] b = BIOMES[Math.floorMod(version.hashCode(), BIOMES.length)];
         String dirtDark = hex(Color.web(b[3]).darker());
@@ -1033,7 +1055,23 @@ public class ProfilesPage extends BasePage {
         StackPane.setAlignment(num, Pos.BOTTOM_LEFT);
         StackPane.setMargin(num, new Insets(0, 0, 6, 12));
 
-        sp.getChildren().addAll(sun, hill, hillTop, ground, num);
+        javafx.scene.image.Image hero = heroImage();
+        if (hero != null) {
+            javafx.scene.image.ImageView art = new javafx.scene.image.ImageView(hero);
+            art.setPreserveRatio(true);
+            art.setSmooth(true);
+            art.setMouseTransparent(true);
+            // Cover the card: height fixed, width follows the card via the clip.
+            art.setFitHeight(h);
+            art.fitWidthProperty().bind(sp.widthProperty());
+            Region shade = new Region();
+            shade.setMouseTransparent(true);
+            shade.setStyle("-fx-background-color: linear-gradient(to bottom,"
+                + " rgba(20,8,48,0.18), rgba(10,6,32,0.72));");
+            sp.getChildren().addAll(art, shade, num);
+        } else {
+            sp.getChildren().addAll(sun, hill, hillTop, ground, num);
+        }
 
         // round the top corners only
         Rectangle clip = new Rectangle();

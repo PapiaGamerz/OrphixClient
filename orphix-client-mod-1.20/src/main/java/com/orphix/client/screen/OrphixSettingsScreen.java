@@ -103,12 +103,11 @@ public class OrphixSettingsScreen extends Screen {
     private void hudTab() {
         OrphixConfig c = OrphixConfig.get();
         int half = (cw - 6) / 2, y = cy + 4;
-        toggle(cx, y, half, () -> "HUD: " + onOff(c.hudEnabled), () -> c.hudEnabled = !c.hudEnabled);
-        toggle(cx + half + 6, y, half, () -> "Position: " + c.hudCorner.replace('_', ' ').toLowerCase(), () -> {
-            String[] corners = {"TOP_LEFT", "TOP_RIGHT", "BOTTOM_LEFT", "BOTTOM_RIGHT"};
-            int i = java.util.Arrays.asList(corners).indexOf(c.hudCorner);
-            c.hudCorner = corners[(i + 1) % corners.length];
-        });
+        // Position and scale are per element now, in the HUD editor; the old corner/scale
+        // controls are gone (their config fields remain only as the info panel's defaults).
+        toggle(cx, y, half, () -> "Info panel: " + onOff(c.hudEnabled), () -> c.hudEnabled = !c.hudEnabled);
+        addRenderableWidget(new OrphixButton(cx + half + 6, y, half, 20, "Edit HUD Layout",
+            () -> minecraft.setScreen(new HudEditorScreen(this))).primary(true));
         y += 24;
         toggle(cx, y, half, () -> "FPS: " + onOff(c.hudFps), () -> c.hudFps = !c.hudFps);
         toggle(cx + half + 6, y, half, () -> "Coordinates: " + onOff(c.hudCoords), () -> c.hudCoords = !c.hudCoords);
@@ -116,7 +115,32 @@ public class OrphixSettingsScreen extends Screen {
         toggle(cx, y, half, () -> "Memory: " + onOff(c.hudMemory), () -> c.hudMemory = !c.hudMemory);
         toggle(cx + half + 6, y, half, () -> "Zoom indicator: " + onOff(c.hudZoom), () -> c.hudZoom = !c.hudZoom);
         y += 24;
-        addRenderableWidget(new Slider(cx, y, cw, 0.5, 2, c.hudScale, v -> String.format("HUD scale: %d%%", Math.round(v * 100)), v -> c.hudScale = v));
+        toggle(cx, y, half, () -> "Health HUD: " + onOff(c.healthHud), () -> c.healthHud = !c.healthHud);
+        toggle(cx + half + 6, y, half, () -> "Armor HUD: " + onOff(c.armorHud), () -> c.armorHud = !c.armorHud);
+        y += 24;
+        toggle(cx, y, half, () -> "Potion effects: " + onOff(c.hudPotions), () -> c.hudPotions = !c.hudPotions);
+        toggle(cx + half + 6, y, half, () -> "Keystrokes: " + onOff(c.hudKeystrokes), () -> c.hudKeystrokes = !c.hudKeystrokes);
+        // Extra read-outs only when the panel is tall enough for more rows.
+        if (ph >= 230) {
+            y += 24;
+            toggle(cx, y, half, () -> "Ping: " + onOff(c.hudPing), () -> c.hudPing = !c.hudPing);
+            toggle(cx + half + 6, y, half, () -> "CPS counter: " + onOff(c.hudCps), () -> c.hudCps = !c.hudCps);
+            y += 24;
+            toggle(cx, y, half, () -> "Direction: " + onOff(c.hudDirection), () -> c.hudDirection = !c.hudDirection);
+            toggle(cx + half + 6, y, half,
+                () -> "Health: " + ("NUMBER".equals(c.healthMode) ? "Number" : "Hearts"),
+                () -> c.healthMode = "NUMBER".equals(c.healthMode) ? "HEARTS" : "NUMBER");
+        }
+        if (ph >= 272) {
+            y += 24;
+            toggle(cx, y, half, () -> "Space row: " + onOff(c.hudKeysSpace), () -> c.hudKeysSpace = !c.hudKeysSpace);
+            toggle(cx + half + 6, y, half, () -> "Shift/Ctrl row: " + onOff(c.hudKeysModifiers),
+                () -> c.hudKeysModifiers = !c.hudKeysModifiers);
+            y += 24;
+            toggle(cx, y, half, () -> "CPS on keys: " + onOff(c.hudKeysCps), () -> c.hudKeysCps = !c.hudKeysCps);
+            toggle(cx + half + 6, y, half, () -> "Armor % text: " + onOff(c.armorDurabilityText),
+                () -> c.armorDurabilityText = !c.armorDurabilityText);
+        }
     }
 
     private void playerTab() {
@@ -174,7 +198,7 @@ public class OrphixSettingsScreen extends Screen {
         return switch (tab) {
             case FPS -> "Presets change Minecraft's video settings";
             case ZOOM -> "Key: " + OrphixClient.zoomKeyName() + "  (change it in Controls)";
-            case HUD -> "What the ORPHIX HUD shows in game";
+            case HUD -> "What the ORPHIX HUD shows - editor key: " + OrphixClient.hudEditorKeyName();
             case PLAYER -> "Your name, badge and cape in game";
             case CLIENT -> "Menus and interface";
             case PERF -> "Live numbers from this game session";

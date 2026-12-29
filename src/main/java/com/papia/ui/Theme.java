@@ -173,6 +173,8 @@ public final class Theme {
 .wardrobe-tabs .tab .tab-label { -fx-text-fill: #c9bee3; -fx-font-weight: bold; }
 .wardrobe-tabs .tab:selected .tab-label { -fx-text-fill: white; }
 .wardrobe-tabs > .tab-content-area { -fx-background-color: transparent; -fx-border-color: transparent; }
+.wardrobe-tabs .tab:hover { -fx-background-color: #1d1840; -fx-border-color: rgba(167,139,250,.5); }
+.wardrobe-tabs .tab:selected .tab-label { -fx-text-fill: white; }
 .code-box { -fx-background-color: #0e0e20; -fx-background-radius: 14; -fx-border-color: rgba(139,92,246,0.35); -fx-border-radius: 14; -fx-padding: 14 24; }
 .code-text { -fx-font-size: 30px; -fx-font-weight: bold; -fx-text-fill: -accent; -fx-font-family: "Consolas", monospace; }
 
@@ -360,5 +362,23 @@ public final class Theme {
 .cube { -fx-background-color: linear-gradient(to bottom right, #8b5cf6, #5b21b6); -fx-background-radius: 3; -fx-border-color: rgba(221,214,254,0.7) rgba(0,0,0,0.5) rgba(0,0,0,0.65) rgba(221,214,254,0.35); -fx-border-width: 1 1 2 1; -fx-border-radius: 3; }
 .cube-dim { -fx-background-color: linear-gradient(to bottom right, #26263c, #141424); -fx-background-radius: 3; -fx-border-color: rgba(167,139,250,0.3) rgba(0,0,0,0.5) rgba(0,0,0,0.6) rgba(167,139,250,0.15); -fx-border-width: 1 1 2 1; -fx-border-radius: 3; }
 .cube-row { -fx-spacing: 5; -fx-alignment: center-left; }
+
+/* ── stage C polish: graphite/violet depth, focus visibility ── */
+.card, .profile-panel, .news-card, .perf-card {
+    -fx-background-color: linear-gradient(to bottom right, #14142e, #0b0b1e);
+    -fx-border-color: rgba(151,104,255,0.14);
+}
+.card-hover:hover, .perf-card:hover {
+    -fx-border-color: rgba(167,139,250,0.45);
+    -fx-effect: dropshadow(gaussian, rgba(124,58,237,0.28), 26, 0, 0, 4);
+}
+.btn:focused, .btn-primary:focused, .nav-item:focused, .chip:focused {
+    -fx-border-color: rgba(196,167,255,0.85);
+    -fx-effect: dropshadow(gaussian, rgba(139,92,246,0.45), 12, 0, 0, 0);
+}
+.text-field:focused, .choice-box:focused, .combo-box:focused {
+    -fx-border-color: rgba(167,139,250,0.7);
+}
+.scroll-pane > .viewport { -fx-background-color: transparent; }
 """;
 }

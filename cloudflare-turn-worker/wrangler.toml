@@ -1,0 +1,32 @@
+# ORPHIX voice worker: Cloudflare TURN credentials + voice-room signaling.
+#
+# Deploy (full walkthrough in README.md):
+#   npm install -g wrangler
+#   wrangler login
+#   wrangler secret put TURN_KEY_ID
+#   wrangler secret put TURN_API_TOKEN
+#   wrangler deploy
+#
+# The TURN key id/secret are SECRETS. Never write them in this file.
+
+name = "orphix-voice"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+# Voice rooms live in a Durable Object (one instance per room id).
+[[durable_objects.bindings]]
+name = "VOICE_ROOMS"
+class_name = "VoiceRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["VoiceRoom"]
+
+[vars]
+# Short-lived TURN credential lifetime in seconds (max 172800 = 48 h).
+TURN_TTL_SECONDS = "86400"
+
+# Optional but recommended: a shared app key. If you set it, also enter the
+# same value in the launcher Voice page ("Voice worker key") or as
+# voiceWorkerKey in config/orphix-client.json. Set it as a secret:
+#   wrangler secret put VOICE_SHARED_SECRET

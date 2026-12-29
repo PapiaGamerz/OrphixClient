@@ -321,24 +321,20 @@ public class LooksPage extends BasePage {
 
         Thread worker = new Thread(() -> {
             try {
-                ElyBySkins.Textures t = ElyBySkins.fetch(a.username, announce);
-                if (t == null || t.skinUrl() == null) {
+                // Through SkinTools so a legacy 64x32 / HD Ely.by sheet is normalized
+                // to the 64x64 layout the viewer samples, slim flag included.
+                SkinTools.Skin skin = SkinTools.elyBy(a.username);
+                if (skin == null) {
                     if (announce) Platform.runLater(() ->
                         mw.overlay.toast("That Ely.by account has no skin set yet.", false));
                     return;
                 }
-                javafx.scene.image.Image img = new javafx.scene.image.Image(t.skinUrl(), false);
-                if (img.isError()) throw new java.io.IOException("The skin image could not be read.");
 
                 Platform.runLater(() -> {
                     if (viewer == null) return;
-                    // The model is kept, not replaced by a picture: the slim flag comes from
-                    // Ely.by so the arms stay the right width.
-                    viewer.setSkin(new SkinTools.Skin(img, t.slim()));
+                    viewer.setSkin(skin);
                     if (announce) mw.overlay.toast("Skin updated from ely.by.", false);
                 });
-            } catch (InterruptedException ie) {
-                Thread.currentThread().interrupt();
             } catch (Exception ex) {
                 if (!announce) return;
                 String m = ex.getMessage() == null ? "Could not reach ely.by." : ex.getMessage();
@@ -443,7 +439,9 @@ public class LooksPage extends BasePage {
             try {
                 javafx.scene.image.Image img = new javafx.scene.image.Image(url, false);
                 if (img.isError()) return;
-                Platform.runLater(() -> { if (token == capeToken && viewer != null) viewer.setCape(img); });
+                // Same saved placement the wardrobe editor writes, per cape id.
+                SkinViewer.CosmeticTransform t = SkinTools.loadCosmeticTransform(mw, cape.id());
+                Platform.runLater(() -> { if (token == capeToken && viewer != null) viewer.setCape(img, t); });
             } catch (Exception ignored) { }
         });
     }
@@ -522,6 +520,10 @@ public class LooksPage extends BasePage {
         if (owned) actions.getChildren().add(verify);
 
         capeCard.getChildren().setAll(cardTitle("ORPHIX Cape"), account, preview, actions);
+        if (cape != null && !"orphix_founder".equals(cape.id()))
+            capeCard.getChildren().add(notice(
+                "This cape is on your account, but the current ORPHIX Client mod build "
+                + "only renders the ORPHIX Founder cape in game."));
         if (owned) capeCard.getChildren().add(mc);
     }
 
@@ -631,7 +633,9 @@ public class LooksPage extends BasePage {
         box.setMaxSize(110, 150);
         box.setStyle("-fx-background-color: #0a0a1a; -fx-background-radius: 12; -fx-border-color: rgba(139,92,246,0.08); -fx-border-radius: 12;");
         if (cape != null && cape.textureUrl() != null) {
-            // back face of the cape texture: x 12..22, y 1..17 on a 64x32 sheet
+            // Printed outer face of the cape texture: x 1..11, y 1..17 on a 64x32
+            // sheet. (x 12..22 is the inner face against the player's back; showing
+            // it here previewed the wrong side of the cape.)
             Image tex = new Image(cape.textureUrl(), true);
             ImageView iv = new ImageView(tex);
             iv.setSmooth(false);
@@ -640,7 +644,7 @@ public class LooksPage extends BasePage {
             tex.progressProperty().addListener((o, a, b) -> {
                 if (b.doubleValue() >= 1 && tex.getWidth() > 0) {
                     double k = tex.getWidth() / 64.0;
-                    iv.setViewport(new Rectangle2D(12 * k, 1 * k, 10 * k, 16 * k));
+                    iv.setViewport(new Rectangle2D(1 * k, 1 * k, 10 * k, 16 * k));
                 }
             });
             box.getChildren().add(iv);

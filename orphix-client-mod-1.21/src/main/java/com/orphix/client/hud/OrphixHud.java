@@ -73,7 +73,15 @@ public class OrphixHud implements HudElement {
         try {
             pose.translate(x, y);
             pose.scale(s, s);
-            el.draw(g, mc, 0, 0, slot);
+            if (forEditor && (!el.enabled(OrphixConfig.get()) || !el.visible(mc)
+                    || el.measure(mc)[0] <= 0)) {
+                String state = !el.enabled(OrphixConfig.get()) ? "OFF - click ON to enable"
+                    : mc.player == null ? "join a world to preview"
+                    : "nothing to show right now";
+                HudElements.drawPlaceholder(g, mc, el, slot, size[0], size[1], state);
+            } else {
+                el.draw(g, mc, 0, 0, slot);
+            }
         } catch (Throwable t) {
             // One failing element must not leave the HUD's matrix pushed: everything drawn after
             // it in the same frame — the crosshair included — would inherit this element's scale,

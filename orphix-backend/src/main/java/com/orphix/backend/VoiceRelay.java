@@ -140,6 +140,13 @@ public final class VoiceRelay {
                 // dropped players who were still talking after two minutes.
                 sender.touch(new InetSocketAddress(pkt.getAddress(), pkt.getPort()));
 
+                // Hello/keepalive (header only): registering the address and
+                // refreshing liveness is the whole point. A client sends one
+                // on join and every 15 s, so a player who has not spoken yet
+                // (push-to-talk / voice activation) can still be reached and
+                // is not dropped by the cleanup loop while listening.
+                if (pkt.getLength() == HEADER_SIZE) continue;
+
                 // forward to all other participants in the room
                 int uuidHash = sender.uuid.hashCode();
                 byte[] audioData = new byte[pkt.getLength() - HEADER_SIZE];
